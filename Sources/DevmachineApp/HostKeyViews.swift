@@ -109,22 +109,20 @@ struct HostKeySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: m.space.lg) {
-            Text(verbatim: HostKeyContent.sheetTitle(machine: machine))
-                .font(.headline)
-            content
-            HStack {
-                Spacer()
+        DMDialog(
+            title: HostKeyContent.sheetTitle(machine: machine),
+            subtitle: phaseSubtitle,
+            systemImage: phase == .trusted ? "checkmark.shield" : "exclamationmark.shield",
+            tone: phase == .trusted ? .accent : .warning, width: 600,
+            content: { content },
+            trailing: {
                 DMButton(
                     HostKeyContent.closeTitle(phase: phase),
-                    variant: phase == .trusted ? .primary : .outline
+                    variant: phase == .trusted ? .primary : .ghost
                 ) { close() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(!canClose)
-            }
-        }
-        .padding(m.pt(20))
-        .frame(width: m.card.sheetWide, alignment: .leading)
+            })
         .task(id: machine) { await store.check(machine) }
         .onChange(of: machine) { _, _ in pasted = "" }
         .onExitCommand { if canClose { close() } }
@@ -133,6 +131,13 @@ struct HostKeySheet: View {
     }
 
     private var phase: HostKeyPhase? { store.phase(for: machine) }
+
+    private var phaseSubtitle: String? {
+        switch phase {
+        case let .review(report), let .trusting(report): return "\(machine) · \(report.address)"
+        default: return machine
+        }
+    }
     private var canClose: Bool { HostKeyContent.canClose(phase: phase) }
 
     @ViewBuilder
@@ -213,35 +218,40 @@ struct HostKeySheet: View {
     }
 
     private func fingerprints(_ report: HostKeyReport) -> some View {
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: m.space.lg, verticalSpacing: m.space.sm) {
-            row("Address", report.address)
+        HStack(alignment: .center, spacing: m.pt(10)) {
             if let current = report.currentFingerprint {
-                row("Trusted key", [report.currentKeyType, current].compactMap { $0 }.joined(separator: "  "))
+                keyBox("Trusted key", current, report.currentKeyType ?? "", highlighted: false, selectable: true)
+                Image(systemName: "chevron.right")
+                    .font(.dm(11, weight: .semibold))
+                    .foregroundStyle(Color.dmMuted)
             }
-            // Not selectable: copying it from here into the field below would
-            // skip the console check it stands for.
-            row("Presented key", "\(report.keyType)  \(report.presentedFingerprint)", selectable: false)
+            keyBox("Presented key", report.presentedFingerprint, report.keyType, highlighted: true, selectable: false)
         }
-        .padding(m.space.md)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .dmSurface(Color.dmBand, radius: DMRadius.panel)
     }
 
-    private func row(_ label: String, _ value: String, selectable: Bool = true) -> some View {
-        GridRow {
-            Text(verbatim: label)
-                .font(.dm(11.5))
-                .foregroundStyle(Color.dmMuted)
-            let text = Text(verbatim: value)
-                .font(.system(size: m.pt(11.5), design: .monospaced))
-                .foregroundStyle(Color.dmRowText)
-                .fixedSize(horizontal: false, vertical: true)
-            if selectable {
-                text.textSelection(.enabled)
-            } else {
-                text.textSelection(.disabled)
+    private func keyBox(_ label: String, _ fingerprint: String, _ type: String, highlighted: Bool, selectable: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: m.pt(10), style: .continuous)
+        return VStack(alignment: .leading, spacing: m.pt(3)) {
+            Text(verbatim: label.uppercased())
+                .font(.dm(10.5, weight: .semibold)).kerning(0.5)
+                .foregroundStyle(Color.dmMuted.opacity(0.8))
+            Group {
+                if selectable {
+                    Text(verbatim: fingerprint).textSelection(.enabled)
+                } else {
+                    Text(verbatim: fingerprint).textSelection(.disabled)
+                }
             }
+            .font(.system(size: m.pt(11.5), weight: .semibold, design: .monospaced))
+            .foregroundStyle(highlighted ? Color.dmWarning : Color.dmRowText)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: type).font(.dm(11)).foregroundStyle(Color.dmMuted)
         }
+        .padding(m.pt(10))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(highlighted ? Color.dmWarning.opacity(0.06) : Color.dmBand, in: shape)
+        .overlay(shape.strokeBorder(highlighted ? Color.dmWarning.opacity(0.35) : Color.dmDivider, lineWidth: 1))
     }
 
     private func header(_ text: String, systemImage: String = "key.slash", tint: Color = Color.dmWarning) -> some View {

@@ -108,13 +108,14 @@ public enum WallpaperChoice: Codable, Equatable, Hashable, Sendable {
     case gradient(name: String)
     /// The machines' network map, drawn from the CLI's configuration.
     case networkMap(NetworkMapSize)
+    case image(path: String)
 
     private enum CodingKeys: String, CodingKey {
-        case kind, id, name, size
+        case kind, id, name, size, path
     }
 
     private enum Kind: String {
-        case bundled, unsplash, gradient, networkMap
+        case bundled, unsplash, gradient, networkMap, image
     }
 
     public init(from decoder: Decoder) throws {
@@ -130,6 +131,8 @@ public enum WallpaperChoice: Codable, Equatable, Hashable, Sendable {
             // The map was saved without a size before there were two; that one was compact.
             let size = try values.decodeIfPresent(String.self, forKey: .size).flatMap(NetworkMapSize.init(rawValue:))
             self = .networkMap(size ?? .compact)
+        case Kind.image.rawValue:
+            self = .image(path: try values.decode(String.self, forKey: .path))
         default:
             self = .bundled
         }
@@ -149,6 +152,9 @@ public enum WallpaperChoice: Codable, Equatable, Hashable, Sendable {
         case .networkMap(let size):
             try values.encode(Kind.networkMap.rawValue, forKey: .kind)
             try values.encode(size.rawValue, forKey: .size)
+        case .image(let path):
+            try values.encode(Kind.image.rawValue, forKey: .kind)
+            try values.encode(path, forKey: .path)
         }
     }
 }
@@ -163,7 +169,7 @@ public enum WallpaperKind: CaseIterable, Equatable, Sendable {
 
     public init(_ choice: WallpaperChoice) {
         switch choice {
-        case .bundled, .unsplash: self = .photo
+        case .bundled, .unsplash, .image: self = .photo
         case .gradient: self = .gradient
         case .networkMap(.large): self = .networkMapLarge
         case .networkMap(.compact): self = .networkMapCompact

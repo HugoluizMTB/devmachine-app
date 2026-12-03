@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import WebKit
 import DevmachineCore
 
 /// The context panel's Preview tab: what the selected session's workspace
@@ -13,10 +14,12 @@ struct PreviewSidebarTab: View {
     @ObservedObject private var previews = PreviewStore.shared
     @ObservedObject private var tunnels = TunnelManager.shared
     @State private var address = ""
+    @State private var hoveredPort: PreviewTarget.Kind?
     @FocusState private var fieldFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            header
             field
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -37,6 +40,28 @@ struct PreviewSidebarTab: View {
 
     private var parsed: PreviewInput? { PreviewInput.parse(address) }
 
+    private var placeName: String {
+        switch place {
+        case .thisMac: return "this Mac"
+        case let .workspace(name): return name
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: m.pt(4)) {
+            (Text(verbatim: "Previews for ").foregroundColor(Color.dmMuted)
+                + Text(verbatim: placeName).foregroundColor(Color.dmInk).fontWeight(.semibold))
+                .font(.dm(12))
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            DMIconButton(systemImage: "arrow.clockwise", size: 12, tint: nil) { load(force: true) }
+                .help("Look again")
+        }
+        .padding(.leading, m.pt(18))
+        .padding(.trailing, m.pt(12))
+        .padding(.top, m.pt(8))
+    }
+
     private var field: some View {
         VStack(alignment: .leading, spacing: m.pt(5)) {
             HStack(spacing: m.space.sm) {
@@ -55,7 +80,7 @@ struct PreviewSidebarTab: View {
             }
         }
         .padding(.horizontal, m.pt(14))
-        .padding(.top, m.pt(10))
+        .padding(.top, m.pt(6))
         .padding(.bottom, m.space.xs)
     }
 
@@ -73,29 +98,134 @@ struct PreviewSidebarTab: View {
             let sites = list.filter { $0.siteURL != nil }
             let ports = list.filter { $0.siteURL == nil }
             if !sites.isEmpty {
-                section("SITES", count: sites.count) {
-                    ForEach(sites) { targetRow($0) }
+                card("Published", count: "\(sites.count)") {
+                    ForEach(sites) { publishedSite($0) }
                 }
             }
-            section(place == .thisMac ? "LISTENING ON THIS MAC" : "DEV SERVERS", count: ports.count, refreshes: true) {
+            card("Listening", count: ports.count == 1 ? "1 port" : "\(ports.count) ports") {
                 if ports.isEmpty {
                     Text(verbatim: "Nothing is listening yet. Start a dev server, or type its port above.")
-                        .font(.dm(11.5))
+                        .font(.dm(12))
                         .foregroundStyle(Color.dmMuted)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, m.space.xs)
                 } else {
-                    ForEach(ports) { targetRow($0) }
+                    ForEach(ports) { portRow($0) }
+                }
+                if case let .workspace(name) = place {
+                    Button { model.requestPublish(workspace: name) } label: {
+                        Label("Publish a port…", systemImage: "square.and.arrow.up")
+                            .font(.dm(12, weight: .medium))
+                            .foregroundStyle(Color.dmMuted)
+                            .padding(.vertical, m.pt(5))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, m.pt(4))
                 }
             }
         }
+    }
+
+    private func card<Content: View>(_ title: String, count: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: m.pt(8)) {
+            HStack {
+                Text(verbatim: title).font(.dm(13, weight: .semibold)).foregroundStyle(Color.dmInk)
+                Spacer(minLength: 0)
+                Text(verbatim: count).font(.dm(11.5)).foregroundStyle(Color.dmMuted.opacity(0.7)).monospacedDigit()
+            }
+            content()
+        }
+        .padding(m.pt(12))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(ContextCard())
+    }
+
+    private func kindChip(_ text: String) -> some View {
+        Text(verbatim: text.uppercased())
+            .font(.dm(10, weight: .semibold)).kerning(0.5)
+            .foregroundStyle(Color.dmMuted)
+            .padding(.horizontal, m.pt(6))
+            .frame(height: m.pt(18))
+            .background(Color.dmBand, in: RoundedRectangle(cornerRadius: m.pt(5), style: .continuous))
+            .fixedSize()
+    }
+
+    private func publishedSite(_ target: PreviewTarget) -> some View {
+        VStack(alignment: .leading, spacing: m.pt(8)) {
+            if let url = target.siteURL {
+                SiteThumbnail(url: url, host: target.title)
+                    .frame(height: m.pt(150))
+                    .onTapGesture { open(target, inverted: NSEvent.modifierFlags.contains(.option)) }
+            }
+            HStack(spacing: m.pt(7)) {
+                Circle().fill(Color.dmCalm(.success)).frame(width: m.pt(7), height: m.pt(7))
+                Text(verbatim: target.title).font(.dm(12)).foregroundStyle(Color.dmLink)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            HStack(spacing: m.pt(4)) {
+                kindChip("https")
+                if !target.label.isEmpty { kindChip(target.label) }
+                Spacer(minLength: 0)
+                DMButton("Open beside", systemImage: "rectangle.split.2x1", variant: .ghost, size: .small) {
+                    open(target, forced: .inApp)
+                }
+                DMButton("Browser", systemImage: "arrow.up.forward.square", variant: .ghost, size: .small) {
+                    open(target, forced: .defaultBrowser)
+                }
+            }
+        }
+        .contextMenu {
+            Button("Open in Devmachine") { open(target, forced: .inApp) }
+            Button("Open in Default Browser") { open(target, forced: .defaultBrowser) }
+        }
+    }
+
+    private func portRow(_ target: PreviewTarget) -> some View {
+        HStack(spacing: m.pt(6)) {
+            Text(verbatim: portText(target))
+                .font(.dm(12.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Color.dmInk)
+                .frame(width: m.pt(52), alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: target.label.isEmpty ? "dev server" : target.label)
+                    .font(.dm(12.5, weight: .medium)).foregroundStyle(Color.dmRowText).lineLimit(1)
+                if hasTunnel(target) {
+                    Text(verbatim: "tunnel open").font(.dm(11)).foregroundStyle(Color.dmCalm(.success))
+                }
+            }
+            Spacer(minLength: 0)
+            DMIconButton(systemImage: "rectangle.split.2x1", size: 12, tint: nil) { open(target, forced: .inApp) }
+                .help("Open beside the terminal")
+            DMIconButton(systemImage: "arrow.up.forward.square", size: 12, tint: nil) { open(target, forced: .defaultBrowser) }
+                .help("Open in the browser")
+            if case let .workspace(name) = place {
+                DMButton("Publish", variant: .outline, size: .small) { model.requestPublish(workspace: name) }
+            }
+        }
+        .padding(.vertical, m.pt(6))
+        .padding(.horizontal, m.pt(6))
+        .background(hoveredPort == target.id ? Color.dmHover : Color.clear, in: RoundedRectangle(cornerRadius: m.pt(9), style: .continuous))
+        .padding(.horizontal, -m.pt(6))
+        .contentShape(Rectangle())
+        .onHover { hoveredPort = $0 ? target.id : (hoveredPort == target.id ? nil : hoveredPort) }
+        .onTapGesture { open(target, inverted: NSEvent.modifierFlags.contains(.option)) }
+        .contextMenu {
+            Button("Open in Devmachine") { open(target, forced: .inApp) }
+            Button("Open in Default Browser") { open(target, forced: .defaultBrowser) }
+        }
+    }
+
+    private func portText(_ target: PreviewTarget) -> String {
+        if case let .port(port) = target.kind { return ":\(port)" }
+        return target.title
     }
 
     @ViewBuilder
     private var tunnelsSection: some View {
         let open = tunnels.openTunnels.filter { place == .workspace($0.key.workspace) }
         if !open.isEmpty {
-            section("TUNNELS", count: open.count) {
+            card("Tunnels", count: "\(open.count)") {
                 ForEach(open) { tunnel in
                     HStack(spacing: m.space.md) {
                         Image(systemName: tunnel.state == .open ? "arrow.left.arrow.right" : "hourglass")
@@ -118,73 +248,13 @@ struct PreviewSidebarTab: View {
 
     private var hint: some View {
         let other = (model.settings?.linkOpening ?? .defaultBrowser).opposite
-        return Text(verbatim: "⌥-click opens in \(other == .inApp ? "Devmachine" : "the default browser").")
-            .font(.dm(10.5))
-            .foregroundStyle(Color.dmMuted)
-            .padding(.horizontal, m.pt(14))
-            .padding(.vertical, m.space.lg)
-    }
-
-    private func section<Content: View>(
-        _ title: String, count: Int, refreshes: Bool = false, @ViewBuilder content: @escaping () -> Content
-    ) -> some View {
-        DMSection(
-            contentSpacing: 6,
-            padding: EdgeInsets(top: 12, leading: 14, bottom: 8, trailing: 14),
-            label: { DMSectionLabel(text: title) },
-            trailing: {
-                HStack(spacing: m.space.sm) {
-                    if refreshes {
-                        DMAgeLabel(
-                            since: targets.refreshedAt[place.key],
-                            staleAfter: CachePolicy.standard.ttl(for: .ports),
-                            isRefreshing: targets.isRefreshing(place))
-                        DMIconButton(systemImage: "arrow.clockwise", size: 10, weight: .semibold) { load(force: true) }
-                            .help("Look again")
-                    }
-                    DMSectionValue(text: "\(count)")
-                }
-            },
-            content: { VStack(alignment: .leading, spacing: 0) { content() } })
-    }
-
-    private func targetRow(_ target: PreviewTarget) -> some View {
-        HStack(spacing: m.space.md) {
-            Image(systemName: target.siteURL == nil ? "play.display" : "globe")
-                .font(.dm(11))
-                .foregroundStyle(Color.dmLink)
-                .frame(width: m.pt(14))
-            Text(verbatim: target.title)
-                .font(.dm(12, design: target.siteURL == nil ? .monospaced : .default))
-                .foregroundStyle(Color.dmRowText)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            if !target.label.isEmpty {
-                Text(verbatim: target.siteURL == nil ? "· \(target.label)" : "→ \(target.label)")
-                    .font(.dm(11))
-                    .foregroundStyle(Color.dmMuted)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: m.space.xs)
-            if hasTunnel(target) {
-                Image(systemName: "arrow.left.arrow.right")
-                    .font(.dm(9))
-                    .foregroundStyle(Color.dmSuccess)
-                    .help("A tunnel to this port is open")
-            }
-        }
-        .padding(.vertical, m.pt(5))
-        .contentShape(Rectangle())
-        .onHover { hovering in
-            if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-        }
-        .onTapGesture {
-            open(target, inverted: NSEvent.modifierFlags.contains(.option))
-        }
-        .contextMenu {
-            Button("Open in Devmachine") { open(target, forced: .inApp) }
-            Button("Open in Default Browser") { open(target, forced: .defaultBrowser) }
-        }
+        let preference = model.settings?.linkOpening ?? .defaultBrowser
+        return Text(verbatim: "Opens \(preference == .inApp ? "beside the terminal" : "in your default browser"). ⌥-click opens \(other == .inApp ? "beside the terminal" : "in your default browser"), once.")
+            .font(.dm(11.5))
+            .foregroundStyle(Color.dmMuted.opacity(0.7))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, m.pt(18))
+            .padding(.vertical, m.space.md)
     }
 
     private func hasTunnel(_ target: PreviewTarget) -> Bool {
@@ -225,5 +295,55 @@ struct PreviewSidebarTab: View {
         guard model.pendingPreviewField else { return }
         model.pendingPreviewField = false
         DispatchQueue.main.async { fieldFocused = true }
+    }
+}
+
+private struct SiteThumbnail: View {
+    let url: URL
+    let host: String
+    @Environment(\.dmMetrics) private var m
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: m.pt(10), style: .continuous)
+        VStack(spacing: 0) {
+            HStack(spacing: m.pt(4)) {
+                ForEach(0..<3, id: \.self) { _ in
+                    Circle().fill(Color.dmInk.opacity(0.18)).frame(width: m.pt(6), height: m.pt(6))
+                }
+                Text(verbatim: host).font(.dm(9.5)).foregroundStyle(Color.dmMuted).lineLimit(1)
+                    .padding(.leading, m.pt(6))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, m.pt(8))
+            .frame(height: m.pt(22))
+            .background(Color.dmBand)
+            GeometryReader { proxy in
+                let scale = proxy.size.width / 1280
+                SnapshotWebView(url: url)
+                    .frame(width: 1280, height: proxy.size.height / scale)
+                    .scaleEffect(scale, anchor: .topLeading)
+                    .allowsHitTesting(false)
+            }
+            .clipped()
+        }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Color.dmDivider, lineWidth: 1))
+        .contentShape(shape)
+    }
+}
+
+private struct SnapshotWebView: NSViewRepresentable {
+    let url: URL
+
+    func makeNSView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        view.load(URLRequest(url: url))
+        return view
+    }
+
+    func updateNSView(_ view: WKWebView, context: Context) {
+        if view.url?.host != url.host { view.load(URLRequest(url: url)) }
     }
 }

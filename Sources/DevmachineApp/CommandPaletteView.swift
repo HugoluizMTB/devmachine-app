@@ -72,24 +72,37 @@ struct CommandPaletteView: View {
     var body: some View {
         let sections = sections
         let flat = sections.flatMap(\.commands)
+        let shape = RoundedRectangle(cornerRadius: m.pt(18), style: .continuous)
         VStack(spacing: 0) {
-            DMSearchField(
-                prompt: "Search sessions, pages and actions…", text: $query, focus: $focused,
-                fontSize: 15, iconSize: 13, spacing: 10, iconColor: .secondary)
-            .onSubmit { run(flat) }
-            .padding(.horizontal, m.space.xl)
-            .padding(.vertical, m.pt(14))
-
-            Divider()
+            HStack(spacing: m.pt(10)) {
+                DMSearchField(
+                    prompt: "Type a command, a session or a page", text: $query, focus: $focused,
+                    fontSize: 16, iconSize: 14, spacing: 10, iconColor: .secondary)
+                .onSubmit { run(flat) }
+                DMKeyCap(key: "esc")
+            }
+            .padding(.horizontal, m.pt(16))
+            .frame(height: m.pt(54))
+            Rectangle().fill(Color.dmDivider).frame(height: 1)
 
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: m.space.xxs) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if flat.isEmpty {
+                            Text(verbatim: "Nothing matches.")
+                                .font(.dm(13))
+                                .foregroundStyle(Color.dmMuted)
+                                .frame(maxWidth: .infinity)
+                                .padding(m.pt(26))
+                        }
                         ForEach(sections) { section in
-                            DMSectionLabel(text: section.category.title.uppercased())
+                            Text(verbatim: section.category.title.uppercased())
+                                .font(.dm(11, weight: .semibold))
+                                .kerning(0.5)
+                                .foregroundStyle(Color.dmMuted.opacity(0.7))
                                 .padding(.horizontal, m.pt(10))
-                                .padding(.top, m.space.md)
-                                .padding(.bottom, m.space.xxs)
+                                .padding(.top, m.pt(12))
+                                .padding(.bottom, m.pt(4))
                             ForEach(section.commands) { command in
                                 let position = flat.firstIndex { $0.id == command.id } ?? 0
                                 row(command, selected: position == index)
@@ -98,17 +111,30 @@ struct CommandPaletteView: View {
                             }
                         }
                     }
-                    .padding(m.space.sm)
+                    .padding(.horizontal, m.pt(8))
+                    .padding(.bottom, m.pt(8))
                 }
-                .frame(maxHeight: m.pt(420))
+                .frame(maxHeight: m.pt(430))
                 .onChange(of: index) { _, new in
                     if new < flat.count { withAnimation { proxy.scrollTo(flat[new].id) } }
                 }
             }
+            Rectangle().fill(Color.dmDivider).frame(height: 1)
+            HStack(spacing: m.pt(14)) {
+                footerHint(["↑", "↓"], "move")
+                footerHint(["↵"], "open")
+                footerHint(["⌘", "P"], "find file")
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, m.pt(14))
+            .frame(height: m.pt(38))
+            .background(Color.dmInk.opacity(0.02))
         }
-        .frame(width: m.card.palette)
-        .dmGlass(radius: DMRadius.panel)
-        .shadow(radius: m.pt(30), y: m.pt(12))
+        .frame(width: m.pt(560))
+        .background(Color.dmRaised, in: shape)
+        .overlay(shape.strokeBorder(Color.dmInk.opacity(0.09), lineWidth: 1))
+        .clipShape(shape)
+        .shadow(color: Color.dmShade.opacity(0.6), radius: m.pt(40), y: m.pt(20))
         .task { await chats.refresh() }
         .onAppear {
             focused = true
@@ -122,31 +148,56 @@ struct CommandPaletteView: View {
         .onKeyPress(.escape) { model.showCommandPalette = false; return .handled }
     }
 
+    private func footerHint(_ keys: [String], _ label: String) -> some View {
+        HStack(spacing: m.pt(4)) {
+            ForEach(keys, id: \.self) { DMKeyCap(key: $0) }
+            Text(verbatim: label)
+        }
+        .font(.dm(11.5))
+        .foregroundStyle(Color.dmMuted.opacity(0.8))
+    }
+
     private func row(_ command: PaletteCommand, selected: Bool) -> some View {
         HStack(spacing: m.pt(10)) {
             icon(command)
-                .frame(width: m.pt(18))
+                .frame(width: m.pt(26), height: m.pt(26))
+                .background(selected ? Color.dmAccent : Color.dmActive, in: RoundedRectangle(cornerRadius: m.pt(7), style: .continuous))
+                .environment(\.paletteRowSelected, selected)
             Text(verbatim: command.title)
                 .font(.dm(13, weight: .medium))
-                .foregroundStyle(Color.dmRowText)
+                .foregroundStyle(Color.dmInk)
                 .lineLimit(1)
+                .layoutPriority(1)
             Text(verbatim: command.subtitle)
-                .font(.dm(11))
-                .foregroundStyle(Color.dmMuted)
+                .font(.dm(12))
+                .foregroundStyle(Color.dmMuted.opacity(0.75))
                 .lineLimit(1)
             Spacer(minLength: m.space.md)
             if let badge = command.badgeText {
                 DMPill(text: badge, color: Color.dmAccent)
             }
             if let shortcut = command.shortcut {
-                DMKeyCap(key: shortcut)
+                HStack(spacing: m.pt(3)) {
+                    ForEach(Array(Self.keys(shortcut).enumerated()), id: \.offset) { DMKeyCap(key: $0.element) }
+                }
             }
         }
         .padding(.horizontal, m.pt(10))
-        .padding(.vertical, m.pt(7))
-        .background(
-            DMRowBackground(selected: selected, cornerRadius: DMRadius.control, selectedColor: .dmActive))
+        .frame(height: m.pt(38))
+        .background(selected ? Color.dmAccent.opacity(0.10) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: m.pt(9), style: .continuous))
         .contentShape(Rectangle())
+    }
+
+    static func keys(_ shortcut: String) -> [String] {
+        let modifiers: Set<Character> = ["⌘", "⌥", "⇧", "⌃"]
+        var keys: [String] = []
+        var rest = ""
+        for character in shortcut {
+            if modifiers.contains(character), rest.isEmpty { keys.append(String(character)) } else { rest.append(character) }
+        }
+        if !rest.isEmpty { keys.append(rest) }
+        return keys
     }
 
     @ViewBuilder
@@ -168,9 +219,7 @@ struct CommandPaletteView: View {
             }
             .font(.dm(7))
         } else {
-            Image(systemName: command.systemImage)
-                .font(.dm(12))
-                .foregroundStyle(Color.dmMuted)
+            PaletteIcon(systemImage: command.systemImage)
         }
     }
 
@@ -184,5 +233,28 @@ private extension PaletteAction {
     var opensSession: Bool {
         if case .openSession = self { return true }
         return false
+    }
+}
+
+private struct PaletteRowSelectedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    var paletteRowSelected: Bool {
+        get { self[PaletteRowSelectedKey.self] }
+        set { self[PaletteRowSelectedKey.self] = newValue }
+    }
+}
+
+private struct PaletteIcon: View {
+    let systemImage: String
+    @Environment(\.paletteRowSelected) private var selected
+    @Environment(\.dmMetrics) private var m
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.dm(12.5))
+            .foregroundStyle(selected ? Color.dmOnAccent : Color.dmMuted)
     }
 }

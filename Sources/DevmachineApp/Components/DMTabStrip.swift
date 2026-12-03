@@ -66,6 +66,8 @@ private struct DMTabButton: View {
     var body: some View {
         Button(action: action) {
             label
+                .lineLimit(1)
+                .fixedSize()
                 .font(.dm(fontSize, weight: selected ? .semibold : .regular))
                 .foregroundStyle(selected ? Color.dmRowText : Color.dmMuted)
                 .padding(.vertical, m.pt(verticalPadding))

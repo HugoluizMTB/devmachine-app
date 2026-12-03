@@ -101,23 +101,27 @@ struct EndSessionSheet: View {
     let onCancel: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: m.space.lg) {
-            Text(verbatim: "End \(request.name)?")
-                .font(.headline)
-            Text(verbatim: "The session and anything running in it will stop on \(request.place).")
+        DMConfirmDialog(
+            systemImage: "xmark", title: "End session \(request.name)?",
+            message: "The session on \(request.place) ends, and every shell and program running in it stops.",
+            extra: {
+                HStack(spacing: m.pt(6)) {
+                    Text(verbatim: request.name).foregroundStyle(Color.dmRowText)
+                    Text(verbatim: "·")
+                    Text(verbatim: request.place)
+                }
                 .font(.dm(12))
                 .foregroundStyle(Color.dmMuted)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                DMButton("Cancel", variant: .outline, action: onCancel)
+                .padding(.horizontal, m.pt(12))
+                .frame(height: m.pt(28))
+                .background(Color.dmBand, in: Capsule())
+            },
+            buttons: {
+                DMButton("Cancel", variant: .ghost, action: onCancel)
                     .keyboardShortcut(.defaultAction)
                 DMButton("End session", variant: .danger, role: .destructive, action: onEnd)
                     .keyboardShortcut(.delete, modifiers: .command)
-            }
-        }
-        .padding(m.pt(20))
-        .frame(width: m.pt(380))
+            })
         .onExitCommand(perform: onCancel)
     }
 }

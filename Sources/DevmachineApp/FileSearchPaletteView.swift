@@ -17,15 +17,18 @@ struct FileSearchPaletteView: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: m.pt(18), style: .continuous)
         VStack(spacing: 0) {
             field
-            Divider()
+            Rectangle().fill(Color.dmDivider).frame(height: 1)
             content
             footer
         }
         .frame(width: m.pt(620))
-        .dmGlass(radius: DMRadius.panel)
-        .shadow(radius: m.pt(30), y: m.pt(12))
+        .background(Color.dmRaised, in: shape)
+        .overlay(shape.strokeBorder(Color.dmInk.opacity(0.09), lineWidth: 1))
+        .clipShape(shape)
+        .shadow(color: Color.dmShade.opacity(0.6), radius: m.pt(40), y: m.pt(20))
         .onAppear {
             focused = true
             index = 0
@@ -51,13 +54,14 @@ struct FileSearchPaletteView: View {
     private var field: some View {
         DMSearchField(
             prompt: "Find a file in this session…", text: $store.query, focus: $focused,
-            fontSize: 15, iconSize: 13, spacing: 10, iconColor: .secondary
+            fontSize: 16, iconSize: 14, spacing: 10, iconColor: .secondary
         ) {
             if store.isLoading { ProgressView().controlSize(.small) }
+            DMKeyCap(key: "esc")
         }
         .onSubmit(typeSelected)
-        .padding(.horizontal, m.space.xl)
-        .padding(.vertical, m.pt(14))
+        .padding(.horizontal, m.pt(16))
+        .frame(height: m.pt(54))
     }
 
     @ViewBuilder

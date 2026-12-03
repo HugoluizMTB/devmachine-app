@@ -109,7 +109,7 @@ struct ContextPanel: View {
             }
         case .files:
             if let commandTarget {
-                FilesTab(store: fileTreeStore, target: commandTarget, workspace: transferWorkspace)
+                FilesTab(store: fileTreeStore, target: commandTarget, workspace: transferWorkspace, git: gitStore)
             } else {
                 message("No session")
             }
@@ -200,17 +200,15 @@ struct ContextPanel: View {
                     tabs: tabs,
                     selection: $model.contextTab,
                     title: { $0.title },
-                    fontSize: 11,
-                    horizontalPadding: 8,
-                    verticalPadding: 3,
-                    cornerRadius: DMRadius.row,
-                    spacing: 2
+                    fontSize: 12,
+                    horizontalPadding: 10,
+                    verticalPadding: 4,
+                    cornerRadius: DMRadius.control,
+                    spacing: 2,
+                    grouped: true
                 )
             },
             trailing: {
-                if let session {
-                    TerminalTransportBadge(kind: .remote(alias: session.alias, session: session.name))
-                }
                 DMIconButton(systemImage: "sidebar.right", size: 13, weight: .semibold) {
                     withAnimation(.easeInOut(duration: 0.18)) { model.contextCollapsed = true }
                 }

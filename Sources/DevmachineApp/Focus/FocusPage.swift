@@ -53,6 +53,29 @@ struct FocusPage: View {
         .onExitCommand(perform: closeDialog)
     }
 
+    private func summaryChips(waiting: Int) -> some View {
+        let ended = SessionTurnTracker.shared.ended.count
+        let idle = max(0, store.sessions.count - waiting - store.workingCount - ended)
+        return HStack(spacing: m.pt(6)) {
+            chip(waiting, "waiting for you", tint: .dmCalm(.caution))
+            chip(store.workingCount, "working", tint: .dmCalm(.info))
+            chip(ended, ended == 1 ? "turn ended" : "turns ended", tint: .dmCalm(.success))
+            chip(idle, "idle", tint: .dmMuted)
+        }
+    }
+
+    private func chip(_ count: Int, _ label: String, tint: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: m.pt(6)) {
+            Text(verbatim: "\(count)").font(.dm(15, weight: .semibold)).monospacedDigit()
+            Text(verbatim: label).font(.dm(12.5))
+        }
+        .foregroundStyle(tint)
+        .padding(.horizontal, m.pt(12))
+        .frame(height: m.pt(32))
+        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: m.pt(10), style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: m.pt(10), style: .continuous).strokeBorder(tint.opacity(0.35), lineWidth: 1))
+    }
+
     private func closeDialog() {
         showsDialog = false
         openedSessionID = nil
@@ -76,20 +99,22 @@ struct FocusPage: View {
 
     private func overview(cards: [FocusCard]) -> some View {
         VStack(alignment: .leading, spacing: m.space.xl) {
-            HStack(alignment: .firstTextBaseline, spacing: m.space.md) {
-                Text(verbatim: SidebarNav.allInOneTitle)
-                    .font(.dm(26, weight: .semibold))
-                    .foregroundStyle(Color.dmInk)
-                Text(verbatim: FocusPage.counts(
-                    waiting: cards.count, working: store.workingCount, sessions: store.sessions.count))
-                    .font(.dm(14))
-                    .foregroundStyle(Color.dmMuted)
+            HStack(alignment: .center, spacing: m.space.md) {
+                VStack(alignment: .leading, spacing: m.pt(4)) {
+                    Text(verbatim: SidebarNav.allInOneTitle)
+                        .font(.dm(30, weight: .bold))
+                        .foregroundStyle(Color.dmInk)
+                    Text(verbatim: "What every coding agent is doing, and what it is asking you, across all sessions.")
+                        .font(.dm(13.5))
+                        .foregroundStyle(Color.dmMuted)
+                }
                 Spacer(minLength: m.space.md)
+                summaryChips(waiting: cards.count)
                 DetachButton(place: .focus)
-                DMButton(
-                    island.isEnabled ? "Island on" : "Island off",
-                    systemImage: island.isEnabled ? "bell.fill" : "bell.slash", variant: .ghost
-                ) { island.setEnabled(!island.isEnabled) }
+                DMIconButton(systemImage: island.isEnabled ? "bell.fill" : "bell.slash", tint: nil) {
+                    island.setEnabled(!island.isEnabled)
+                }
+                .help(island.isEnabled ? "Island on: click to turn it off" : "Island off: click to turn it on")
             }
             FocusHooksRow(machines: FocusHooksInstaller.machines(of: store.sessions))
             if store.sessions.isEmpty {
@@ -100,7 +125,7 @@ struct FocusPage: View {
                     .foregroundStyle(Color.dmMuted)
             }
             if !cards.isEmpty {
-                section("Waiting for you") {
+                section("Waiting for you", detail: "Questions first, oldest first") {
                     ForEach(cards) { card in
                         FocusWaitingTile(card: card)
                             .onTapGesture {
@@ -153,16 +178,15 @@ struct FocusPage: View {
     }
 
     private func section<Content: View>(
-        _ title: String, minimum: CGFloat = 340, @ViewBuilder content: () -> Content
+        _ title: String, detail: String, @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: m.space.md) {
-            Text(verbatim: title.uppercased())
-                .font(.dm(12, weight: .semibold))
-                .kerning(0.8)
-                .foregroundStyle(Color.dmMuted)
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: m.pt(minimum)), spacing: m.space.md, alignment: .top)],
-                alignment: .leading, spacing: m.space.md, content: content)
+        VStack(alignment: .leading, spacing: m.pt(10)) {
+            HStack(alignment: .firstTextBaseline, spacing: m.pt(8)) {
+                Text(verbatim: title).font(.dm(14, weight: .semibold)).foregroundStyle(Color.dmInk)
+                Text(verbatim: detail).font(.dm(12.5)).foregroundStyle(Color.dmMuted.opacity(0.8))
+            }
+            .padding(.horizontal, m.pt(4))
+            VStack(spacing: m.pt(8), content: content)
         }
     }
 
@@ -209,7 +233,7 @@ struct FocusDialog: View {
                 if !card.ask.context.isEmpty { context }
                 if !card.ask.question.isEmpty {
                     Text(verbatim: card.ask.question)
-                        .font(.dm(17, weight: .semibold))
+                        .font(.dm(20, weight: .bold))
                         .foregroundStyle(Color.dmInk)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -252,10 +276,23 @@ struct FocusDialog: View {
             }
             .padding(m.space.xl)
         }
-        .frame(maxWidth: m.pt(900), alignment: .leading)
-        .clipShape(RoundedRectangle(cornerRadius: m.radius.card, style: .continuous))
-        .dmSurface(Color.dmRaised, radius: DMRadius.card, style: .continuous)
+        .frame(maxWidth: m.pt(640), alignment: .leading)
+        .clipShape(RoundedRectangle(cornerRadius: m.pt(18), style: .continuous))
+        .dmSurface(Color.dmRaised, radius: 18, style: .continuous)
+        .overlay(
+            RoundedRectangle(cornerRadius: m.pt(18), style: .continuous)
+                .strokeBorder(Color.dmCaution.opacity(0.55), lineWidth: 1)
+                .allowsHitTesting(false))
+        .shadow(color: Color.dmShade.opacity(0.6), radius: 40, y: 20)
         .background(alignment: .bottom) { FocusStackEdges(count: total - 1) }
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress { press in
+            guard let number = Int(press.characters),
+                  let option = card.ask.options.first(where: { $0.number == number }) else { return .ignored }
+            store.choose(option, on: card)
+            return .handled
+        }
         .onAppear {
             store.suggest(for: card)
         }
@@ -425,24 +462,40 @@ private struct FocusWaitingTile: View {
     let card: FocusCard
     @Environment(\.dmMetrics) private var m
 
+    private var question: String {
+        card.ask.question.isEmpty ? card.ask.context : card.ask.question
+    }
+
     var body: some View {
-        FocusTile {
-            HStack(spacing: m.space.sm) {
-                DMPill(text: card.ask.kind.title, color: card.ask.kind.color, font: .dm(12, weight: .semibold))
-                Text(verbatim: card.session.name)
-                    .font(.dm(15, weight: .semibold))
+        HStack(spacing: m.pt(14)) {
+            Circle()
+                .fill(Color.dmCalm(.caution))
+                .frame(width: m.pt(9), height: m.pt(9))
+                .background(Circle().fill(Color.dmCalm(.caution).opacity(0.25)).padding(-m.pt(3)))
+            VStack(alignment: .leading, spacing: m.pt(3)) {
+                Text(verbatim: "\(card.session.name) asks: \(question)")
+                    .font(.dm(14.5, weight: .semibold))
                     .foregroundStyle(Color.dmInk)
                     .lineLimit(1)
-                Text(verbatim: card.session.workspace)
-                    .font(.dm(13))
-                    .foregroundStyle(Color.dmMuted)
+                Text(verbatim: "\(card.session.workspace) · \(card.ask.kind.title.lowercased())")
+                    .font(.dm(12.5))
+                    .foregroundStyle(Color.dmCalm(.caution))
                     .lineLimit(1)
             }
-            Text(verbatim: card.ask.question.isEmpty ? card.ask.context : card.ask.question)
-                .font(.dm(14))
-                .foregroundStyle(Color.dmRowText)
-                .lineLimit(3)
+            Spacer(minLength: m.space.md)
+            Text(verbatim: "Answer")
+                .font(.dm(13, weight: .semibold))
+                .foregroundStyle(Color.dmText(on: .caution))
+                .padding(.horizontal, m.pt(16))
+                .frame(height: m.pt(32))
+                .background(Color.dmCalm(.caution), in: RoundedRectangle(cornerRadius: m.pt(9), style: .continuous))
         }
+        .padding(.horizontal, m.pt(18))
+        .padding(.vertical, m.pt(14))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.dmCalm(.caution).opacity(0.05), in: RoundedRectangle(cornerRadius: m.pt(14), style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: m.pt(14), style: .continuous).strokeBorder(Color.dmCalm(.caution).opacity(0.45), lineWidth: 1))
+        .contentShape(Rectangle())
     }
 }
 
@@ -454,53 +507,90 @@ struct FocusSessionTile: View {
 
     static let shownLines = 40
 
+    private var tileState: SessionRowState {
+        switch session.state {
+        case .asking: return .asking
+        case .working: return .running
+        case .idle: return SessionTurnTracker.shared.ended.contains(session.trackerKey) ? .ended : .idle
+        }
+    }
+
+    private var tint: Color {
+        switch tileState {
+        case .asking: return .dmCalm(.caution)
+        case .running: return .dmCalm(.info)
+        case .ended: return .dmCalm(.success)
+        case .idle: return .dmMuted
+        }
+    }
+
+    private var needsAnswer: Bool {
+        if case let .asking(ask) = session.state { return ask.needsPerson }
+        return false
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: m.space.md) {
-            HStack(spacing: m.space.md) {
-                stateLabel
+        let shape = RoundedRectangle(cornerRadius: m.pt(14), style: .continuous)
+        VStack(alignment: .leading, spacing: m.pt(10)) {
+            HStack(spacing: m.pt(8)) {
+                WorkspaceAvatar(name: session.workspace, size: 20)
                 Text(verbatim: session.name)
-                    .font(.dm(16, weight: .semibold))
+                    .font(.dm(15, weight: .semibold))
                     .foregroundStyle(Color.dmInk)
                     .lineLimit(1)
                 Text(verbatim: session.workspace)
-                    .font(.dm(13))
+                    .font(.dm(12.5))
                     .foregroundStyle(Color.dmMuted)
                     .lineLimit(1)
                 Spacer(minLength: m.space.sm)
-                DMButton("Open session", variant: .ghost, size: .small, action: open)
-            }
-            if let footer = session.footer {
-                Text(verbatim: footer)
-                    .font(.dm(12, design: .monospaced))
-                    .foregroundStyle(Color.dmMuted)
-                    .lineLimit(1)
+                stateLabel
             }
             if let prompt = session.lastPrompt {
-                HStack(alignment: .firstTextBaseline, spacing: m.space.sm) {
-                    Text(verbatim: "You")
-                        .font(.dm(12, weight: .semibold))
-                        .foregroundStyle(Color.dmMuted)
+                HStack(alignment: .firstTextBaseline, spacing: m.pt(6)) {
+                    Text(verbatim: "YOU")
+                        .font(.dm(10.5, weight: .semibold))
+                        .kerning(0.6)
+                        .foregroundStyle(Color.dmMuted.opacity(0.8))
                     Text(verbatim: prompt)
-                        .font(.dm(14))
+                        .font(.dm(13))
                         .foregroundStyle(Color.dmRowText)
                         .lineLimit(1)
                 }
             }
-            // The lines are an overlay so they never size the tile: as a
-            // child they asked for their full height and spilled over the
-            // tiles around them.
-            Color.dmBand
+            Color.dmInset
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .bottomLeading) { transcript.padding(m.space.md) }
-                .clipShape(RoundedRectangle(cornerRadius: m.radius.tile, style: .continuous))
+                .overlay(alignment: .bottomLeading) { transcript.padding(m.pt(12)) }
+                .clipShape(RoundedRectangle(cornerRadius: m.pt(10), style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: m.pt(10), style: .continuous).strokeBorder(Color.dmDivider, lineWidth: 1))
                 .allowsHitTesting(false)
+            HStack(spacing: m.pt(8)) {
+                if let footer = session.footer {
+                    Text(verbatim: footer.replacingOccurrences(of: " | ", with: " · "))
+                        .font(.dm(11.5, design: .monospaced))
+                        .foregroundStyle(Color.dmMuted.opacity(0.7))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if needsAnswer {
+                    Text(verbatim: "Answer")
+                        .font(.dm(12, weight: .semibold))
+                        .foregroundStyle(Color.dmText(on: .caution))
+                        .padding(.horizontal, m.pt(12))
+                        .frame(height: m.pt(26))
+                        .background(Color.dmCalm(.caution), in: RoundedRectangle(cornerRadius: m.pt(8), style: .continuous))
+                } else {
+                    DMButton("Open session", variant: .ghost, size: .small, action: open)
+                }
+            }
         }
-        .padding(m.space.lg)
+        .padding(m.pt(16))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(
-            hovered ? Color.dmActive : Color.dmHover,
-            in: RoundedRectangle(cornerRadius: m.radius.toast, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: m.radius.toast, style: .continuous))
+            LinearGradient(colors: [tint.opacity(tileState == .idle ? 0 : 0.10), .clear], startPoint: .top, endPoint: .bottom),
+            in: shape)
+        .background(hovered ? Color.dmActive : Color.dmContentBg, in: shape)
+        .overlay(shape.strokeBorder(tileState == .idle ? Color.dmDivider : tint.opacity(0.45), lineWidth: 1))
+        .clipShape(shape)
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
     }
@@ -525,19 +615,35 @@ struct FocusSessionTile: View {
     }
 
     @ViewBuilder private var stateLabel: some View {
-        let font = Font.dm(12, weight: .semibold)
         switch session.state {
         case let .working(status):
-            HStack(spacing: m.space.sm) {
-                ProgressView().controlSize(.small)
-                DMPill(text: status, color: Color.dmInfo, font: font)
+            HStack(spacing: m.pt(6)) {
+                ProgressView().controlSize(.mini)
+                Text(verbatim: status)
             }
+            .modifier(StatePill(tint: tint, filled: false))
         case let .asking(ask) where ask.needsPerson:
-            DMPill(text: "Waiting for you", color: Color.dmWarning, font: font)
+            Text(verbatim: "Waiting for you").modifier(StatePill(tint: tint, filled: true))
         case .asking:
-            DMPill(text: "Turn ended", color: Color.dmSuccess, font: font)
+            Text(verbatim: "Turn ended").modifier(StatePill(tint: tint, filled: false))
         case .idle:
-            DMPill(text: "Idle", color: Color.dmMuted, font: font)
+            Text(verbatim: "Idle").modifier(StatePill(tint: Color.dmMuted, filled: false))
         }
+    }
+}
+
+private struct StatePill: ViewModifier {
+    let tint: Color
+    let filled: Bool
+    @Environment(\.dmMetrics) private var m
+
+    func body(content: Content) -> some View {
+        content
+            .font(.dm(12, weight: .semibold))
+            .lineLimit(1)
+            .foregroundStyle(filled ? Color.dmText(on: .caution) : tint)
+            .padding(.horizontal, m.pt(9))
+            .frame(height: m.pt(24))
+            .background(filled ? tint : tint.opacity(0.12), in: RoundedRectangle(cornerRadius: m.pt(7), style: .continuous))
     }
 }

@@ -105,24 +105,35 @@ struct NewChatView: View {
     @ObservedObject var store: ChatStore
     @Environment(\.dmMetrics) private var m
 
-    private static let suggestions: [(title: String, text: String)] = [
-        ("Explain a file", "Explain what this file does: "),
-        ("Find where something is defined", "Where is this defined: "),
-        ("Draft a commit message", "Draft a commit message for these changes: "),
+    private static let suggestions: [(title: String, detail: String, text: String)] = [
+        ("Explain a file", "What it does and how it fits", "Explain what this file does: "),
+        ("Find where something is defined", "Searches the workspace for it", "Where is this defined: "),
+        ("Draft a commit message", "From the changes not committed yet", "Draft a commit message for these changes: "),
     ]
+    @State private var floats = false
+    @State private var greeting = DevGreeting.pick()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: m.pt(26)) {
             Spacer()
             VStack(spacing: m.pt(8)) {
-                Image(systemName: "bubble.left.and.bubble.right")
-                    .font(.dm(26))
-                    .foregroundStyle(Color.dmAccent)
-                Text(verbatim: "What can I help you with?")
-                    .font(.dm(26, weight: .semibold))
+                Image(systemName: "bubble.left.and.bubble.right.fill")
+                    .font(.dm(24))
+                    .foregroundStyle(Color.dmOnAccent)
+                    .frame(width: m.pt(56), height: m.pt(56))
+                    .background(Color.dmAccent, in: RoundedRectangle(cornerRadius: m.pt(16), style: .continuous))
+                    .offset(y: floats ? -3 : 3)
+                    .padding(.bottom, m.pt(6))
+                    .onAppear {
+                        guard !reduceMotion else { return }
+                        withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) { floats = true }
+                    }
+                Text(verbatim: greeting)
+                    .font(.dm(30, weight: .bold))
                     .foregroundStyle(Color.dmInk)
                 Text(verbatim: "Ask Claude or Codex on your workspace. Chats can read your files, never change them.")
-                    .font(.dm(12.5))
+                    .font(.dm(13.5))
                     .foregroundStyle(Color.dmMuted)
             }
             ChatComposer(
@@ -143,21 +154,28 @@ struct NewChatView: View {
                     failure: failure, chatID: "", harness: store.draftHarness, place: store.draftPlace)
                     .frame(width: m.pt(680))
             } else {
-                HStack(spacing: m.pt(8)) {
+                HStack(spacing: m.pt(10)) {
                     ForEach(Self.suggestions, id: \.title) { suggestion in
                         Button { store.draft.text = suggestion.text } label: {
-                            Text(verbatim: suggestion.title)
-                                .font(.dm(11.5))
-                                .foregroundStyle(Color.dmRowText)
-                                .padding(.horizontal, m.pt(10))
-                                .padding(.vertical, m.pt(5))
-                                .dmSurface(Color.dmInk.opacity(0.05), in: Capsule())
-                                .contentShape(Capsule())
+                            VStack(alignment: .leading, spacing: m.pt(4)) {
+                                Text(verbatim: suggestion.title)
+                                    .font(.dm(13, weight: .semibold))
+                                    .foregroundStyle(Color.dmInk)
+                                Text(verbatim: suggestion.detail)
+                                    .font(.dm(12))
+                                    .foregroundStyle(Color.dmMuted)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(m.pt(12))
+                            .background(Color.dmRaised, in: RoundedRectangle(cornerRadius: m.radius.panel, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: m.radius.panel, style: .continuous).strokeBorder(Color.dmDivider, lineWidth: 1))
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Starts the message for you")
                     }
                 }
+                .frame(width: m.pt(680))
             }
             recent
                 .frame(width: m.pt(680))

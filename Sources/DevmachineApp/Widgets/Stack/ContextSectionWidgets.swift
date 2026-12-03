@@ -32,6 +32,7 @@ struct ContextSectionWidgetView: View {
     @Environment(\.dmMetrics) private var m
     @EnvironmentObject private var model: AppModel
     @Environment(\.stackFillHeight) private var fillHeight
+    @State private var expandedActivity: String?
 
     private var isLead: Bool { ContextSectionLead.isLead(kind, preceding: preceding, state: store.state) }
 
@@ -59,10 +60,8 @@ struct ContextSectionWidgetView: View {
     @ViewBuilder
     private func section(_ state: ContextState) -> some View {
         switch kind {
-        case .monitors: runningSection("MONITORS", state.monitors)
-        case .shells: runningSection("SHELLS", state.shells)
-        case .subAgents: runningSection("SUB-AGENTS", state.agents).demoClickTarget("context:sub-agents")
-        case .todo: todoSection(state.plan).demoClickTarget("context:todo")
+        case .monitors: activitySection(state)
+        case .shells, .subAgents, .todo: EmptyView()
         case .pullRequests: if !state.prs.isEmpty { prsSection(state.prs).demoClickTarget("context:pull-requests") }
         case .links: if !state.links.isEmpty { linksSection(state.links).demoClickTarget("context:links") }
         default: EmptyView()
@@ -98,12 +97,32 @@ struct ContextSectionWidgetView: View {
 
     @ViewBuilder
     private func sectionLabel(_ title: String) -> some View {
-        DMSectionLabel(text: title)
+        ContextCardTitle(title: title)
     }
 
     @ViewBuilder
     private func sectionTrailing(_ trailing: String) -> some View {
         DMSectionValue(text: trailing)
+    }
+
+    private func activitySection(_ state: ContextState) -> some View {
+        let counters = [
+            ActivityCounters.Counter(id: "monitors", title: "Monitors", count: state.monitors.count),
+            ActivityCounters.Counter(id: "shells", title: "Shells", count: state.shells.count),
+            ActivityCounters.Counter(id: "agents", title: "Sub-agents", count: state.agents.count),
+            ActivityCounters.Counter(id: "todo", title: "To-do", count: state.plan?.total ?? 0),
+        ]
+        return VStack(alignment: .leading, spacing: 0) {
+            ActivityCounters(counters: counters, expanded: $expandedActivity)
+            switch expandedActivity {
+            case "monitors": runningSection("MONITORS", state.monitors)
+            case "shells": runningSection("SHELLS", state.shells)
+            case "agents": runningSection("SUB-AGENTS", state.agents)
+            case "todo": todoSection(state.plan)
+            default: EmptyView()
+            }
+        }
+        .demoClickTarget("context:activity")
     }
 
     private func runningSection(_ title: String, _ rows: [ContextState.Agent]) -> some View {
@@ -212,7 +231,12 @@ struct ContextSectionWidgetView: View {
         DMSection(
             contentSpacing: 7,
             padding: EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14),
-            label: { sectionLabel("PULL REQUESTS") },
+            label: {
+                sectionLabel("PULL REQUESTS")
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.showPage(.pullRequests) }
+                    .dmHelp("Open Pull requests")
+            },
             trailing: {
                 sectionTrailing("\(prs.count)")
                 StackHeaderControls()

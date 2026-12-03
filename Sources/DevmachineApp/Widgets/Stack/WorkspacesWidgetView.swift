@@ -92,13 +92,13 @@ struct WorkspacesWidgetView: View {
                     EmptyView()
                 } else if ws.isLocal {
                     ForEach(model.localSessions) { s in
-                        localSessionRow(session: s)
+                        localSessionRow(session: s).modifier(SessionTreeGuide())
                     }
                 } else if activity != nil || firstSyncMachine(for: ws) != nil {
                     EmptyView()
                 } else if model.loginHold(alias: ws.alias) != nil {
                     ForEach(model.sessions(in: ws.alias)) { s in
-                        sessionRow(alias: ws.alias, session: s)
+                        sessionRow(alias: ws.alias, session: s).modifier(SessionTreeGuide())
                     }
                 } else if let problem = model.sessionProblems[ws.alias], model.pollPauses[ws.alias] == nil,
                           !(problem.isHostKeyRejected && hostKeyMachine(for: ws) != nil),
@@ -114,7 +114,7 @@ struct WorkspacesWidgetView: View {
                         .transition(.opacity)
                 } else {
                     ForEach(model.sessions(in: ws.alias)) { s in
-                        sessionRow(alias: ws.alias, session: s)
+                        sessionRow(alias: ws.alias, session: s).modifier(SessionTreeGuide())
                     }
                 }
             }
@@ -222,13 +222,17 @@ struct WorkspacesWidgetView: View {
         extraTopSpacing: Bool,
         disabled: Bool = false
     ) -> some View {
-        DMSection(
-            padding: EdgeInsets(top: extraTopSpacing ? 16 : 4, leading: 10, bottom: 4, trailing: 10),
+        let states = groupStates(alias: alias)
+        HoverRevealSection(
+            padding: EdgeInsets(top: extraTopSpacing ? 14 : 4, leading: 10, bottom: 4, trailing: 6),
+            alwaysShows: groupHoldsSelection(alias),
             label: {
+                WorkspaceAvatar(name: title)
                 WorkspaceGroupTitle(title: title, collapsed: collapsed, count: count, disabled: disabled) {
                     model.toggleWorkspaceCollapsed(alias)
                 }
                 .demoClickTarget("workspace:\(alias)")
+                WorkspaceStateBadges(asking: states.asking, running: states.running)
                 if offline {
                     Circle()
                         .fill(Color.dmDanger)
@@ -272,6 +276,30 @@ struct WorkspacesWidgetView: View {
                     model.requestPublish(workspace: title)
                 }
             }
+        }
+    }
+
+    private func groupStates(alias: String) -> (asking: Int, running: Int) {
+        let settings = settingsStore.settings ?? .empty
+        let indicators: [SessionIndicators?] = alias == Workspace.local.alias
+            ? model.localSessions.map { model.indicators(for: $0) }
+            : model.sessions(in: alias).map(\.indicators)
+        var asking = 0, running = 0
+        for item in indicators {
+            switch SessionRowState.resolve(item, settings: settings, ended: false) {
+            case .asking: asking += 1
+            case .running: running += 1
+            default: break
+            }
+        }
+        return (asking, running)
+    }
+
+    private func groupHoldsSelection(_ alias: String) -> Bool {
+        switch model.selection {
+        case let .session(selected, _): return selected == alias
+        case .localSession: return alias == Workspace.local.alias
+        default: return false
         }
     }
 
@@ -337,7 +365,8 @@ struct WorkspacesWidgetView: View {
             // a shell, so it carries no client count.
             windows: live ? 1 : nil,
             selected: isOpen,
-            indicators: model.indicators(for: s)
+            indicators: model.indicators(for: s),
+            key: "local/\(s.handle)"
         )
             .contentShape(Rectangle())
             .demoClickTarget("local:\(s.handle)")
@@ -382,7 +411,8 @@ struct WorkspacesWidgetView: View {
             windows: s.windows,
             selected: isOpen || isMultiSelected || model.isInSessionGrid(ref),
             shared: shared,
-            indicators: s.indicators
+            indicators: s.indicators,
+            key: "\(alias)/\(s.name)"
         )
         .contentShape(Rectangle())
         .demoClickTarget("session:\(alias)/\(s.name)")
@@ -440,10 +470,15 @@ struct WorkspacesWidgetView: View {
         windows: Int?,
         selected: Bool,
         shared: SessionShareRecord? = nil,
-        indicators: SessionIndicators? = nil
+        indicators: SessionIndicators? = nil,
+        key: String? = nil
     ) -> some View {
         let icons = HarnessIconLibrary.bundled
         let shown = SessionRowIndicators(indicators, settings: settingsStore.settings ?? .empty)
+        let tracker = SessionTurnTracker.shared
+        let state = SessionRowState.resolve(
+            indicators, settings: settingsStore.settings ?? .empty,
+            ended: key.map { tracker.ended.contains($0) } ?? false)
         let glyph = SessionRowGlyph(
             showsHarnessIcons: settingsStore.settings?.showsHarnessIcons ?? false,
             badges: badges,
@@ -480,10 +515,12 @@ struct WorkspacesWidgetView: View {
             subtitle: shown.subtitle,
             selected: selected,
             contentLeading: DMRowInset.horizontal - DMRowInset.outer,
-            trailing: (windows != nil || shared != nil || shown.age != nil) ? AnyView(
+            trailing: (windows != nil || shared != nil || shown.age != nil || state.label != nil) ? AnyView(
                 HStack(spacing: m.space.xs) {
                     if let shared { SessionShareBadge(record: shared) }
-                    if let age = shown.age {
+                    if let label = state.label, let tint = state.tint {
+                        Text(verbatim: label).font(.dm(11, weight: .semibold)).foregroundStyle(tint)
+                    } else if let age = shown.age {
                         Text(verbatim: age).font(.dm(11)).foregroundStyle(Color.dmMuted)
                     }
                     if let windows {
@@ -503,6 +540,13 @@ struct WorkspacesWidgetView: View {
             ),
             leadingOnTitleLine: true
         )
+        .sessionRowState(state)
+        .onChange(of: indicators?.busy ?? false, initial: true) { _, busy in
+            if let key { tracker.observe(key, busy: busy, selected: selected) }
+        }
+        .onChange(of: selected) { _, isSelected in
+            if isSelected, let key { tracker.markSeen(key) }
+        }
     }
 }
 
@@ -521,8 +565,8 @@ private struct WorkspaceGroupTitle: View {
     var body: some View {
         HStack(spacing: m.space.xs) {
             Text(title)
-                .font(.dm(11, weight: .semibold))
-                .foregroundStyle(Color.dmMuted)
+                .font(.dm(12.5, weight: .semibold))
+                .foregroundStyle(Color.dmRowText)
             if collapsed {
                 Text(verbatim: WorkspaceCollapse.countLabel(count))
                     .font(.dm(11))

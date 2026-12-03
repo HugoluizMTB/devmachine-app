@@ -50,12 +50,28 @@ struct SessionGridView: View {
     private func cell(_ ref: SessionRef) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text(ref.alias == Workspace.local.alias
-                     ? model.displayName(for: ref) : "\(ref.alias) / \(ref.name)")
-                    .font(.dm(11, weight: .medium))
-                    .foregroundStyle(Color.dmInk.opacity(0.85))
+                if let icon = model.harnessBadges(for: .session(alias: ref.alias, name: ref.name)).first
+                    .flatMap({ HarnessIconLibrary.bundled.icon(for: $0.id, style: .color) }) {
+                    Image(nsImage: icon.image).resizable().scaledToFit().frame(width: 15, height: 15)
+                } else {
+                    Image(systemName: "apple.terminal").font(.dm(11)).foregroundStyle(Color.dmMuted)
+                }
+                Text(ref.alias == Workspace.local.alias ? model.displayName(for: ref) : ref.name)
+                    .font(.dm(12.5, weight: .semibold))
+                    .foregroundStyle(Color.dmInk)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if ref.alias != Workspace.local.alias {
+                    Text(verbatim: ref.alias).font(.dm(11.5)).foregroundStyle(Color.dmMuted).lineLimit(1)
+                }
+                if let label = cellState(ref).label, let tint = cellState(ref).tint {
+                    Text(verbatim: label)
+                        .font(.dm(10.5, weight: .bold))
+                        .foregroundStyle(tint)
+                        .padding(.horizontal, 7)
+                        .frame(height: 20)
+                        .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
                 TerminalTransportBadge(kind: model.terminalKind(for: ref))
                 Spacer(minLength: 4)
                 controlStrip(ref)
@@ -71,6 +87,14 @@ struct SessionGridView: View {
             .terminalTransport(for: model.terminalKind(for: ref))
         }
         .floatingCard()
+        .stateCard(cellState(ref))
+    }
+
+    private func cellState(_ ref: SessionRef) -> SessionRowState {
+        let indicators = model.sessions(in: ref.alias).first { $0.name == ref.name }?.indicators
+        return SessionRowState.resolve(
+            indicators, settings: SettingsStore.shared.settings ?? .empty,
+            ended: SessionTurnTracker.shared.ended.contains("\(ref.alias)/\(ref.name)"))
     }
 
     private func controlStrip(_ ref: SessionRef) -> some View {

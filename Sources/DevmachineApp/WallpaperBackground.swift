@@ -109,6 +109,8 @@ struct WallpaperBackground: View {
             }
         case .networkMap:
             return nil
+        case .image(let path):
+            return WallpaperBaker.image(key: "image:" + path, style: style) { NSImage(contentsOfFile: path) }
         }
     }
 

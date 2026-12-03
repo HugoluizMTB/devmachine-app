@@ -13,6 +13,7 @@ struct CenterTabStrip: View {
     @Environment(\.dmMetrics) private var m
     @Environment(\.collapsedSidebarButtonFrame) private var toggleFrame
     @Environment(\.titleLine) private var titleLine
+    var embedded = false
 
     /// The tab row, in points at 100%.
     static let rowHeight: CGFloat = 34
@@ -63,10 +64,10 @@ struct CenterTabStrip: View {
             Spacer(minLength: 0)
         }
         .frame(height: row)
-        .padding(.leading, Self.leadingInset(toggle: toggleFrame, gap: m.pt(Self.gapAfterToggle)))
-        .padding(.top, Self.rowTop(row: row, strip: strip))
-        .frame(maxWidth: .infinity, minHeight: strip, maxHeight: strip, alignment: .topLeading)
-        .background(Color.dmSidebarBg)
+        .padding(.leading, embedded ? 0 : Self.leadingInset(toggle: toggleFrame, gap: m.pt(Self.gapAfterToggle)))
+        .padding(.top, embedded ? 0 : Self.rowTop(row: row, strip: strip))
+        .frame(maxWidth: .infinity, minHeight: embedded ? row : strip, maxHeight: embedded ? row : strip, alignment: .topLeading)
+        .background(embedded ? Color.clear : Color.dmSidebarBg)
         .dmThemed()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Open tabs")

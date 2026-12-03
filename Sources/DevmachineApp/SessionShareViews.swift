@@ -84,42 +84,48 @@ struct ShareSessionSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: m.space.lg) {
-            VStack(alignment: .leading, spacing: m.space.xs) {
-                Text("Share \(request.session)").font(.headline)
-                Text("Whoever has the link and the password joins this session as it is, on \(request.workspace), until the time runs out.")
-                    .font(.dm(11))
-                    .foregroundStyle(Color.dmMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            TextField("Name", text: $name)
-                .demoClickTarget("sheet:share-name")
-            Picker("For", selection: $duration) {
-                ForEach(SessionShareDuration.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .demoClickTarget("sheet:share-for")
-            Picker("They", selection: $mode) {
-                Text("Watch").tag(SessionShareMode.read)
-                Text("Can type").tag(SessionShareMode.write)
-            }
-            .pickerStyle(.segmented)
-            .demoClickTarget("sheet:share-mode")
-            if mode == .write {
-                Text("They can type into this session. In a shell, or by approving a tool in a coding agent, they run commands as \(request.workspace)'s account.")
-                    .font(.dm(11))
-                    .foregroundStyle(Color.dmWarning)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                Spacer()
-                DMButton("Cancel", variant: .outline, action: onCancel)
+        DMDialog(
+            title: "Share \(request.session)",
+            subtitle: "Whoever has the link and the password joins this session as it is, on \(request.workspace), until the time runs out.",
+            systemImage: "person.2", width: 480, onClose: onCancel,
+            content: {
+                DMDialogField(label: "Guests can") {
+                    Picker("", selection: $mode) {
+                        Text("Watch").tag(SessionShareMode.read)
+                        Text("Can type").tag(SessionShareMode.write)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .demoClickTarget("sheet:share-mode")
+                }
+                if mode == .write {
+                    Text("They can type into this session. In a shell, or by approving a tool in a coding agent, they run commands as \(request.workspace)'s account.")
+                        .font(.dm(11.5))
+                        .foregroundStyle(Color.dmWarning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                DMDialogField(label: "Name", hint: "Who it is for, shown in Settings → Shares.") {
+                    TextField("Name", text: $name)
+                        .dmField()
+                        .demoClickTarget("sheet:share-name")
+                }
+                DMDialogField(label: "Expires") {
+                    Picker("", selection: $duration) {
+                        ForEach(SessionShareDuration.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .demoClickTarget("sheet:share-for")
+                }
+            },
+            trailing: {
+                DMButton("Cancel", variant: .ghost, action: onCancel)
                 DMButton("Share", systemImage: "person.2", isLoading: isSharing) { onShare(name, mode, duration) }
                     .keyboardShortcut(.defaultAction)
                     .demoClickTarget("sheet:share")
-            }
-        }
-        .padding(m.pt(20))
-        .frame(width: m.pt(400))
+            })
     }
 }
 
@@ -169,58 +175,67 @@ struct ShareOutcomeSheet: View {
     let onClose: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: m.space.lg) {
-            switch outcome.result {
-            case let .started(record, password, unpublished):
-                started(record, password: password, unpublished: unpublished)
-            case let .failed(state):
-                DMErrorStateView(state: state, startsExpanded: true)
-                HStack {
-                    Spacer()
-                    DMButton("Close", action: onClose).keyboardShortcut(.defaultAction)
-                }
-            }
+        switch outcome.result {
+        case let .started(record, password, unpublished):
+            DMDialog(
+                title: "Sharing \(record.session)",
+                subtitle: "\(record.mode.title) until \(SessionShareText.time(record.expiresAt)).",
+                systemImage: "person.2", width: 480,
+                content: { started(record, password: password, unpublished: unpublished) },
+                leading: {
+                    DMButton("Stop sharing", variant: .ghostDanger) { onStop(record) }
+                },
+                trailing: {
+                    DMButton("Done", action: onClose).keyboardShortcut(.defaultAction)
+                        .demoClickTarget("sheet:done")
+                })
+        case let .failed(state):
+            DMDialog(
+                title: "Sharing did not start", systemImage: "person.2.slash", tone: .danger, width: 480,
+                content: { DMErrorStateView(state: state, startsExpanded: true) },
+                trailing: { DMButton("Close", action: onClose).keyboardShortcut(.defaultAction) })
         }
-        .padding(m.pt(20))
-        .frame(width: m.pt(460))
     }
 
     @ViewBuilder
     private func started(_ record: SessionShareRecord, password: String?, unpublished: DMErrorState?) -> some View {
-        VStack(alignment: .leading, spacing: m.space.xs) {
-            Text("Sharing \(record.session)").font(.headline)
-            Text("\(record.mode.title) until \(SessionShareText.time(record.expiresAt)).")
-                .font(.dm(11))
-                .foregroundStyle(Color.dmMuted)
-        }
         if let url = record.url {
-            DMSectionLabel(text: "Link")
-            if let unpublished {
-                DMErrorStateView(state: unpublished)
-            } else {
-                DMCommandBlock(url, wraps: true)
-                    .demoClickTarget("sheet:share-link")
-                if !SessionShareInfo.isLoopback(url) {
-                    Text("The first visit to a newly published address can take a few seconds while its certificate is issued.")
-                        .font(.dm(11))
-                        .foregroundStyle(Color.dmMuted)
+            DMDialogField(
+                label: "Link",
+                hint: SessionShareInfo.isLoopback(url) || unpublished != nil ? nil
+                    : "The first visit to a newly published address can take a few seconds while its certificate is issued."
+            ) {
+                if let unpublished {
+                    DMErrorStateView(state: unpublished)
+                } else {
+                    copyRow(url, button: "Copy link")
+                        .demoClickTarget("sheet:share-link")
                 }
             }
         }
         if let password {
-            DMSectionLabel(text: "Password")
-            DMCommandBlock(password)
-                .demoClickTarget("sheet:share-password")
-            Text("Send it apart from the link. It is not shown again.")
-                .font(.dm(11))
-                .foregroundStyle(Color.dmMuted)
+            DMDialogField(label: "Password", hint: "Send it apart from the link. It is not shown again.") {
+                copyRow(password, button: "Copy")
+                    .demoClickTarget("sheet:share-password")
+            }
         }
-        HStack {
-            DMButton("Stop sharing", variant: .dangerOutline) { onStop(record) }
-            Spacer()
-            DMButton("Done", action: onClose).keyboardShortcut(.defaultAction)
-                .demoClickTarget("sheet:done")
+    }
+
+    private func copyRow(_ text: String, button: String) -> some View {
+        HStack(spacing: m.pt(8)) {
+            Text(verbatim: text)
+                .font(.dm(12, design: .monospaced))
+                .foregroundStyle(Color.dmRowText)
+                .textSelection(.enabled)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 0)
+            DMButton(button, variant: .outline, size: .small) { Pasteboard.copy(text) }
         }
+        .padding(.leading, m.pt(12))
+        .padding(.trailing, m.pt(6))
+        .frame(height: m.pt(38))
+        .background(Color.dmBand, in: RoundedRectangle(cornerRadius: m.pt(9), style: .continuous))
     }
 }
 

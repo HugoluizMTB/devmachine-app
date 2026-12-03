@@ -960,7 +960,7 @@ enum DemoSnapshots {
         store.root = root
         store.children = [root: scrollingFileNames.map { FileTreeEntry(name: $0, kind: .file) }]
         let tab = FilesTab(
-            store: store, target: target, workspace: "acme",
+            store: store, target: target, workspace: "acme", git: GitStore(),
             transfers: FileTransferStore(cli: { throw DevmachineCLIError.commandFailed("demo") }))
             .environmentObject(model)
             .environmentObject(FileViewerStore(host: silent))
@@ -1006,7 +1006,7 @@ enum DemoSnapshots {
         store.selected = root + "/relatório final.pdf"
         let transfers = FileTransferStore(cli: { throw DevmachineCLIError.commandFailed("demo") })
         transfers.busy = [root + "/assets"]
-        let tab = FilesTab(store: store, target: target, workspace: "acme", transfers: transfers)
+        let tab = FilesTab(store: store, target: target, workspace: "acme", git: GitStore(), transfers: transfers)
             .environmentObject(model)
             .environmentObject(FileViewerStore(host: silent))
             .environmentObject(FileSearchStore(host: silent))

@@ -25,12 +25,17 @@ enum SidebarTogglePlacement {
     static let gapAfterButtons: CGFloat = 14
     static let rightPadding: CGFloat = 12
 
-    static func center(collapsed: Bool, sidebarWidth: CGFloat, buttons: CGRect) -> CGPoint {
+    static func center(collapsed: Bool, sidebarWidth: CGFloat, buttons: CGRect, railWidth: CGFloat = 0) -> CGPoint {
+        if collapsed, railWidth > 0 {
+            return CGPoint(x: railWidth / 2, y: buttons.maxY + railGap + hit / 2)
+        }
         let x = collapsed
             ? buttons.maxX + gapAfterButtons + hit / 2
             : sidebarWidth - rightPadding - hit / 2
         return CGPoint(x: x, y: buttons.midY)
     }
+
+    static let railGap: CGFloat = 12
 }
 
 /// The window's close, minimise and zoom buttons, in points from the top

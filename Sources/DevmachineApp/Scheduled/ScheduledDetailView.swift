@@ -17,6 +17,8 @@ struct ScheduledDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: m.space.lg) {
                 titleBar
+                ScheduleFactTiles(task: task, runs: runs)
+                ScheduleRunBars(runs: runs)
                 facts
                 whatItRuns
                 runsSection
@@ -33,9 +35,18 @@ struct ScheduledDetailView: View {
 
     private var titleBar: some View {
         VStack(alignment: .leading, spacing: m.space.sm) {
-            Text(verbatim: task.name)
-                .font(.dm(16, weight: .semibold))
-                .foregroundStyle(Color.dmRowText)
+            HStack(spacing: m.pt(10)) {
+                WorkspaceAvatar(name: row.workspace.name, size: 32)
+                VStack(alignment: .leading, spacing: m.pt(2)) {
+                    Text(verbatim: task.name)
+                        .font(.dm(20, weight: .bold))
+                        .foregroundStyle(Color.dmInk)
+                    Text(verbatim: [task.actionLabel, row.workspace.name, task.folder].joined(separator: " · "))
+                        .font(.dm(12))
+                        .foregroundStyle(Color.dmMuted)
+                        .lineLimit(1)
+                }
+            }
             HStack(spacing: m.space.sm) {
                 DMButton("Run now", systemImage: "play.fill", isLoading: store.busy.contains(row.id)) {
                     store.runNow(row)

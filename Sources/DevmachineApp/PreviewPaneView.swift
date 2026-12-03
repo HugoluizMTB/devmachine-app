@@ -154,14 +154,19 @@ private struct PreviewToolbarRow: View {
             DMButton(icon: isLoading ? "xmark" : "arrow.clockwise", label: isLoading ? "Stop" : "Reload",
                      size: .small, action: reloadOrStop)
                 .disabled(!enabled)
-            TextField("Address", text: $address)
-                .textFieldStyle(.plain)
-                .font(.dm(11.5, design: .monospaced))
-                .foregroundStyle(Color.dmRowText)
-                .lineLimit(1)
-                .padding(.horizontal, m.space.md)
-                .padding(.vertical, m.pt(5))
-                .dmSurface(Color.dmSelection, radius: DMRadius.row, style: .continuous)
+            HStack(spacing: m.pt(6)) {
+                Image(systemName: address.hasPrefix("https://") ? "lock.fill" : "globe")
+                    .font(.dm(10.5))
+                    .foregroundStyle(address.hasPrefix("https://") ? Color.dmCalm(.success) : Color.dmMuted)
+                TextField("Address", text: $address)
+                    .textFieldStyle(.plain)
+                    .font(.dm(12))
+                    .foregroundStyle(Color.dmRowText)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, m.pt(10))
+            .frame(height: m.pt(28))
+            .background(Color.dmInk.opacity(0.05), in: RoundedRectangle(cornerRadius: m.pt(8), style: .continuous))
                 .focused($focused)
                 .onChange(of: focused) { _, isFocused in onEditingChanged(isFocused) }
                 .onSubmit {
@@ -177,9 +182,8 @@ private struct PreviewToolbarRow: View {
                 size: .small, action: toggleMaximized)
                 .help(isMaximized ? "Restore the terminal (⇧⌘↩)" : "Maximize preview (⇧⌘↩)")
         }
-        .padding(.horizontal, m.space.md)
-        .padding(.vertical, m.space.sm)
-        .background(Color.dmContentBg)
+        .padding(.horizontal, m.pt(10))
+        .padding(.vertical, m.pt(8))
     }
 }
 

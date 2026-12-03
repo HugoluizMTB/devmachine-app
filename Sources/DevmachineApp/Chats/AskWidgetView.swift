@@ -53,7 +53,7 @@ struct AskWidgetView: View {
         return DMSection(
             contentSpacing: 10,
             padding: EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14),
-            label: { DMSectionLabel(text: "ASK") },
+            label: { ContextCardTitle(title: "ASK") },
             trailing: {
                 if hasThread {
                     DMButton("Clear", variant: .ghost, size: .small) {

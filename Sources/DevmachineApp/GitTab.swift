@@ -9,10 +9,8 @@ struct GitTab: View {
     var workspace: String?
     @EnvironmentObject var model: AppModel
 
-    private static let sectionPadding = EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14)
-    private static let rowHeight: CGFloat = 26
-    private static let dotSize: CGFloat = 6
-    private static var accent: Color { Color.dmLink }
+    @State private var committing = false
+    @State private var message = ""
 
     var body: some View {
         Group {
@@ -45,12 +43,19 @@ struct GitTab: View {
     private func content(_ snapshot: GitSnapshot) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                headBlock(snapshot)
+                headCard(snapshot)
                 if snapshot.worktrees.count > 1 || !snapshot.leftovers.isEmpty {
-                    worktreesSection(snapshot.worktrees, leftovers: snapshot.leftovers, root: snapshot.root)
+                    worktreesCard(snapshot)
                 }
-                historySection(snapshot)
+                historyCard(snapshot)
             }
+            .padding(.top, m.pt(6))
+        }
+        .sheet(isPresented: $committing) { commitSheet(snapshot) }
+        .alert("Git", isPresented: Binding(get: { store.syncFailure != nil }, set: { if !$0 { store.syncFailure = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(verbatim: store.syncFailure ?? "")
         }
     }
 
@@ -72,185 +77,140 @@ struct GitTab: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func headBlock(_ snapshot: GitSnapshot) -> some View {
-        DMSection(
-            headerSpacing: 6,
-            contentSpacing: 8,
-            padding: Self.sectionPadding,
-            label: {
-                Image(systemName: "arrow.triangle.branch")
-                    .font(.dm(11))
-                    .foregroundStyle(Color.dmMuted)
-                Text(headName(snapshot))
-                    .font(.dm(13, weight: .semibold))
-                    .foregroundStyle(Color.dmRowText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            },
-            trailing: {
-                DMIconButton(systemImage: "arrow.clockwise", size: 11, hitSize: DMHitSize.compact) {
-                    store.refresh()
-                }
-                .help("Refresh")
-            }
-        ) {
-            HStack(spacing: m.pt(5)) {
-                if let upstream = snapshot.upstream {
-                    Text(upstream)
-                        .font(.dm(11))
-                        .foregroundStyle(Color.dmMuted)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                if snapshot.ahead > 0 {
-                    DMPill(text: "↑\(snapshot.ahead)", color: Self.accent)
-                }
-                if snapshot.behind > 0 {
-                    DMPill(text: "↓\(snapshot.behind)", color: Self.accent)
-                }
-                if snapshot.isDirty {
-                    DMPill(text: changesLabel(snapshot.dirtyFiles), color: Color.dmCaution)
-                }
-                Spacer(minLength: 0)
-            }
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: m.pt(8)) { content() }
+            .padding(m.pt(12))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(ContextCard())
+    }
+
+    private func cardTitle(_ title: String, count: Int? = nil) -> some View {
+        HStack {
+            Text(verbatim: title).font(.dm(13, weight: .semibold)).foregroundStyle(Color.dmInk)
+            Spacer(minLength: 0)
+            if let count { Text(verbatim: "\(count)").font(.dm(11.5)).foregroundStyle(Color.dmMuted.opacity(0.7)).monospacedDigit() }
         }
     }
 
-    private func worktreesSection(
-        _ worktrees: [GitSnapshot.Worktree], leftovers: [String], root: String
-    ) -> some View {
-        DMSection(
-            contentSpacing: 6,
-            padding: Self.sectionPadding,
-            label: {
-                DMSectionLabel(text: "WORKTREES")
-                    .help(WorktreeDot.legend)
-            },
-            trailing: {
+    private func pill(_ text: String, _ tint: Color) -> some View {
+        Text(verbatim: text)
+            .font(.dm(11.5, weight: .semibold))
+            .foregroundStyle(tint)
+            .padding(.horizontal, m.pt(8))
+            .frame(height: m.pt(22))
+            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: m.pt(7), style: .continuous))
+    }
+
+    private func headCard(_ snapshot: GitSnapshot) -> some View {
+        card {
+            HStack(spacing: m.pt(8)) {
+                Image(systemName: "arrow.triangle.branch")
+                    .font(.dm(11, weight: .semibold))
+                    .foregroundStyle(Color.dmSpecial)
+                    .frame(width: m.pt(24), height: m.pt(24))
+                    .background(Color.dmSpecial.opacity(0.14), in: RoundedRectangle(cornerRadius: m.pt(7), style: .continuous))
+                Text(headName(snapshot))
+                    .font(.dm(13, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Color.dmInk)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+                DMIconButton(systemImage: "arrow.clockwise", size: 11, tint: nil) { store.refresh() }
+                    .help("Refresh")
+            }
+            HStack(spacing: m.pt(6)) {
+                Text(verbatim: snapshot.upstream ?? "no upstream")
+                    .font(.dm(11.5, design: .monospaced))
+                    .foregroundStyle(Color.dmMuted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+                if snapshot.upstream != nil, snapshot.ahead == 0, snapshot.behind == 0 {
+                    pill("Up to date", Color.dmCalm(.success))
+                }
+                if snapshot.ahead > 0 { pill("↑\(snapshot.ahead)", Color.dmCalm(.info)) }
+                if snapshot.behind > 0 { pill("↓\(snapshot.behind)", Color.dmCalm(.info)) }
+                if snapshot.isDirty { pill(changesLabel(snapshot.dirtyFiles), Color.dmCalm(.caution)) }
+            }
+            HStack(spacing: m.pt(4)) {
+                DMButton("Commit…", variant: .outline, size: .small) { message = ""; committing = true }
+                    .disabled(!snapshot.isDirty || store.syncing != nil)
+                DMButton("Pull", variant: .ghost, size: .small) { store.pull() }
+                    .disabled(snapshot.upstream == nil || store.syncing != nil)
+                DMButton("Push", variant: .ghost, size: .small) { store.push() }
+                    .disabled(snapshot.ahead == 0 && snapshot.upstream != nil || store.syncing != nil)
+                if let syncing = store.syncing {
+                    ProgressView().controlSize(.small)
+                    Text(verbatim: syncing + "…").font(.dm(11.5)).foregroundStyle(Color.dmMuted)
+                }
+            }
+            .padding(.top, m.pt(2))
+        }
+    }
+
+    private func commitSheet(_ snapshot: GitSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: m.pt(12)) {
+            Text(verbatim: "Commit \(changesLabel(snapshot.dirtyFiles)) on \(headName(snapshot))")
+                .font(.dm(15, weight: .semibold)).foregroundStyle(Color.dmInk)
+            Text(verbatim: "Every change in the worktree goes in, new files included.")
+                .font(.dm(12)).foregroundStyle(Color.dmMuted)
+            TextField("Message", text: $message, axis: .vertical)
+                .lineLimit(3...6)
+                .dmField()
+                .font(.dm(13))
+            HStack {
+                Spacer()
+                DMButton("Cancel", variant: .ghost) { committing = false }
+                    .keyboardShortcut(.cancelAction)
+                DMButton("Commit") {
+                    store.commit(message: message)
+                    committing = false
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(m.pt(20))
+        .frame(width: m.pt(420))
+    }
+
+    private func worktreesCard(_ snapshot: GitSnapshot) -> some View {
+        card {
+            HStack {
+                Text(verbatim: "Worktrees").font(.dm(13, weight: .semibold)).foregroundStyle(Color.dmInk)
+                Spacer(minLength: 0)
                 if !store.mergedWorktrees.isEmpty {
-                    DMButton(
-                        WorktreeRemovalText.removeMergedTitle(store.mergedWorktrees.count),
-                        variant: .ghost, size: .small
-                    ) { store.requestMergedRemoval() }
+                    DMButton(WorktreeRemovalText.removeMergedTitle(store.mergedWorktrees.count), variant: .ghost, size: .small) {
+                        store.requestMergedRemoval()
+                    }
                     .help("Remove the worktrees that are clean and fully merged into the main branch")
                 }
-                DMSectionValue(text: "\(worktrees.count)")
+                Text(verbatim: "\(snapshot.worktrees.count)").font(.dm(11.5)).foregroundStyle(Color.dmMuted.opacity(0.7))
             }
-        ) {
-            VStack(alignment: .leading, spacing: 0) {
-                legend
-                ForEach(worktrees, id: \.path) { worktree in
+            VStack(spacing: m.pt(4)) {
+                ForEach(snapshot.worktrees, id: \.path) { worktree in
                     WorktreeRow(
                         worktree: worktree,
-                        isCurrent: worktree.path == root,
-                        block: WorktreeRemoval.block(worktree, currentRoot: root),
-                        accent: Self.accent,
+                        isCurrent: worktree.path == snapshot.root,
+                        block: WorktreeRemoval.block(worktree, currentRoot: snapshot.root),
                         onRemove: { store.requestRemoval(worktree) })
                 }
-                ForEach(leftovers, id: \.self) { path in
+                ForEach(snapshot.leftovers, id: \.self) { path in
                     LeftoverRow(path: path, onRemove: { store.requestLeftoverRemoval(path) })
                 }
             }
         }
     }
 
-    private var legend: some View {
-        HStack(spacing: m.pt(10)) {
-            legendItem(WorktreeDot.current, "this session")
-            legendItem(WorktreeDot.other, "other worktree")
-        }
-        .font(.dm(10))
-        .foregroundStyle(Color.dmMuted)
-        .padding(.bottom, m.space.xxs)
-        .help(WorktreeDot.legend)
-    }
-
-    private func legendItem(_ color: Color, _ text: String) -> some View {
-        HStack(spacing: m.space.xs) {
-            Circle().fill(color).frame(width: m.pt(5), height: m.pt(5))
-            Text(verbatim: text)
-        }
-    }
-
-    private func historySection(_ snapshot: GitSnapshot) -> some View {
-        DMSection(
-            contentSpacing: 8,
-            padding: Self.sectionPadding,
-            label: { DMSectionLabel(text: "HISTORY") },
-            trailing: { DMSectionValue(text: "\(snapshot.commits.count)") }
-        ) {
+    private func historyCard(_ snapshot: GitSnapshot) -> some View {
+        card {
+            cardTitle("History")
             VStack(alignment: .leading, spacing: 0) {
-                if snapshot.isDirty {
-                    timelineRow(isFirst: true, isLast: snapshot.commits.isEmpty, hollow: true) {
-                        workingTreeRow(snapshot.dirtyFiles)
-                    }
-                }
                 ForEach(Array(snapshot.commits.enumerated()), id: \.offset) { index, commit in
-                    timelineRow(
-                        isFirst: !snapshot.isDirty && index == 0,
-                        isLast: index == snapshot.commits.count - 1,
-                        hollow: false
-                    ) {
-                        CommitRow(commit: commit, rowHeight: Self.rowHeight, copy: copy)
-                    }
+                    CommitRow(commit: commit, index: index, isLast: index == snapshot.commits.count - 1, copy: copy)
                 }
             }
         }
-    }
-
-    private func timelineRow<Content: View>(
-        isFirst: Bool,
-        isLast: Bool,
-        hollow: Bool,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        HStack(alignment: .top, spacing: m.space.md) {
-            rail(isFirst: isFirst, isLast: isLast, hollow: hollow)
-            content()
-        }
-        .frame(height: m.pt(Self.rowHeight))
-    }
-
-    private func rail(isFirst: Bool, isLast: Bool, hollow: Bool) -> some View {
-        let segment = (Self.rowHeight - Self.dotSize) / 2
-        return VStack(spacing: 0) {
-            Rectangle()
-                .fill(isFirst ? Color.clear : Color.dmDivider)
-                .frame(width: 1, height: segment)
-            dot(hollow: hollow)
-            Rectangle()
-                .fill(isLast ? Color.clear : Color.dmDivider)
-                .frame(width: 1, height: segment)
-        }
-        .frame(width: m.pt(8))
-    }
-
-    @ViewBuilder
-    private func dot(hollow: Bool) -> some View {
-        if hollow {
-            Circle()
-                .strokeBorder(Self.accent, lineWidth: 1.5)
-                .frame(width: m.pt(Self.dotSize), height: m.pt(Self.dotSize))
-        } else {
-            Circle()
-                .fill(Self.accent)
-                .frame(width: m.pt(Self.dotSize), height: m.pt(Self.dotSize))
-        }
-    }
-
-    private func workingTreeRow(_ dirtyFiles: Int) -> some View {
-        HStack(spacing: m.space.sm) {
-            Text("Working tree")
-                .font(.dm(12))
-                .foregroundStyle(Color.dmMuted)
-                .lineLimit(1)
-            Spacer(minLength: m.space.xs)
-            Text(changesLabel(dirtyFiles))
-                .font(.dm(11))
-                .foregroundStyle(Color.dmCaution)
-        }
-        .padding(.horizontal, m.space.sm)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func copy(_ text: String, label: String) {
@@ -272,13 +232,10 @@ struct GitTab: View {
 
 /// What the small dot in front of a worktree means.
 enum WorktreeDot {
-    static var current: Color { Color.dmSuccess }
-    static var other: Color { Color.dmDivider }
     static let currentHelp = "This session is in this worktree"
     static let otherHelp = "Another worktree of this repository"
     static let prunableHelp = "Its folder is gone; git still remembers it"
     static let leftoverHelp = "A folder left behind after git stopped listing this worktree"
-    static let legend = "Green: \(currentHelp.lowercased()). Dim: \(otherHelp.lowercased())."
 }
 
 private struct WorktreeRow: View {
@@ -286,164 +243,144 @@ private struct WorktreeRow: View {
     let worktree: GitSnapshot.Worktree
     let isCurrent: Bool
     let block: WorktreeRemoval.Block?
-    let accent: Color
     let onRemove: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: m.space.sm) {
-            Circle()
-                .fill(isCurrent ? WorktreeDot.current : WorktreeDot.other)
-                .frame(width: m.pt(5), height: m.pt(5))
-                .help(isCurrent ? WorktreeDot.currentHelp : WorktreeDot.otherHelp)
-            Text(verbatim: WorktreeRemovalText.shortPath(worktree.path))
-                .font(.dm(11, design: .monospaced))
-                .foregroundStyle(isCurrent ? Color.dmRowText : Color.dmMuted)
-                .lineLimit(1)
-                .truncationMode(.head)
-            if worktree.isLocked {
-                Image(systemName: "lock.fill")
-                    .font(.dm(8))
+        HStack(spacing: m.pt(9)) {
+            Image(systemName: "macwindow")
+                .font(.dm(13))
+                .foregroundStyle(Color.dmMuted)
+                .frame(width: m.pt(16))
+            VStack(alignment: .leading, spacing: m.pt(1)) {
+                Text(verbatim: (worktree.path as NSString).lastPathComponent)
+                    .font(.dm(12.5, weight: .medium))
+                    .foregroundStyle(isCurrent ? Color.dmInk : Color.dmRowText)
+                    .lineLimit(1)
+                Text(verbatim: [worktree.branch, isCurrent ? WorktreeDot.currentHelp : worktree.isPrunable ? WorktreeDot.prunableHelp : WorktreeDot.otherHelp]
+                    .compactMap { $0 }.joined(separator: " · "))
+                    .font(.dm(11))
                     .foregroundStyle(Color.dmMuted)
+                    .lineLimit(2)
             }
-            if worktree.isPrunable {
-                DMKindLabel(text: "folder gone")
+            Spacer(minLength: 0)
+            if worktree.isLocked {
+                Image(systemName: "lock")
+                    .font(.dm(11))
+                    .foregroundStyle(Color.dmMuted.opacity(0.7))
+                    .help("Locked" + (worktree.lockReason.map { ": \($0)" } ?? ""))
             }
-            Spacer(minLength: m.space.xs)
-            if let branch = worktree.branch {
-                DMPill(
-                    text: branch,
-                    color: accent,
-                    font: .dm(9, weight: .semibold),
-                    backgroundOpacity: 0.18
-                )
+            if !isCurrent {
+                DMButton("Remove…", variant: .ghostDanger, size: .small, action: onRemove)
+                    .disabled(block != nil)
+                    .help(block?.reason ?? "Remove Worktree…")
             }
-            removeButton
         }
-        .padding(.leading, 0)
-        .frame(minHeight: m.pt(24))
+        .padding(m.pt(8))
+        .background(isCurrent ? Color.dmActive : hovering ? Color.dmHover : Color.clear,
+                    in: RoundedRectangle(cornerRadius: m.pt(9), style: .continuous))
+        .overlay {
+            if isCurrent {
+                RoundedRectangle(cornerRadius: m.pt(9), style: .continuous).strokeBorder(Color.dmDivider, lineWidth: 1)
+            }
+        }
+        .padding(.horizontal, -m.pt(6))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .contextMenu {
-            Button("Remove Worktree…", action: onRemove)
-                .disabled(block != nil)
-            if let block {
-                Text(verbatim: block.reason)
-            }
+            Button("Remove Worktree…", action: onRemove).disabled(block != nil)
+            if let block { Text(verbatim: block.reason) }
         }
-        .help(tooltip)
-    }
-
-    private var removeButton: some View {
-        DMButton(icon: "trash", label: "Remove Worktree…", variant: .ghostDanger, size: .small, action: onRemove)
-            .disabled(block != nil)
-            .opacity(hovering ? 1 : 0)
-            .allowsHitTesting(hovering)
-            .help(block?.reason ?? "Remove Worktree…")
-    }
-
-    private var tooltip: String {
-        var lines = [worktree.path, isCurrent ? WorktreeDot.currentHelp : WorktreeDot.otherHelp]
-        if worktree.isPrunable {
-            lines.append(WorktreeDot.prunableHelp)
-        }
-        if worktree.isLocked {
-            lines.append("Locked" + (worktree.lockReason.map { ": \($0)" } ?? ""))
-        }
-        if let block, block != .currentWorktree {
-            lines.append(block.reason)
-        }
-        return lines.joined(separator: "\n")
+        .help(worktree.path)
     }
 }
 
-/// A folder git no longer lists as a worktree, still on disk.
 private struct LeftoverRow: View {
     @Environment(\.dmMetrics) private var m
     let path: String
     let onRemove: () -> Void
-    @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: m.space.sm) {
-            Circle()
-                .strokeBorder(Color.dmCaution, lineWidth: 1)
-                .frame(width: m.pt(5), height: m.pt(5))
-            Text(verbatim: WorktreeRemovalText.shortPath(path))
-                .font(.dm(11, design: .monospaced))
-                .foregroundStyle(Color.dmMuted)
-                .lineLimit(1)
-                .truncationMode(.head)
-            Spacer(minLength: m.space.xs)
-            DMKindLabel(text: "leftover")
-            DMButton(icon: "trash", label: "Remove Leftover Folder…", variant: .ghostDanger, size: .small, action: onRemove)
-                .opacity(hovering ? 1 : 0)
-                .allowsHitTesting(hovering)
+        HStack(spacing: m.pt(9)) {
+            Image(systemName: "folder.badge.questionmark")
+                .font(.dm(13))
+                .foregroundStyle(Color.dmCalm(.caution))
+                .frame(width: m.pt(16))
+            VStack(alignment: .leading, spacing: m.pt(1)) {
+                Text(verbatim: (path as NSString).lastPathComponent)
+                    .font(.dm(12.5, weight: .medium)).foregroundStyle(Color.dmRowText).lineLimit(1)
+                Text(verbatim: WorktreeDot.leftoverHelp).font(.dm(11)).foregroundStyle(Color.dmMuted).lineLimit(2)
+            }
+            Spacer(minLength: 0)
+            DMButton("Remove…", variant: .ghostDanger, size: .small, action: onRemove)
         }
-        .frame(minHeight: m.pt(24))
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .contextMenu {
-            Button("Remove Leftover Folder…", action: onRemove)
-        }
-        .help(path + "\n" + WorktreeDot.leftoverHelp)
+        .padding(m.pt(8))
+        .padding(.horizontal, -m.pt(6))
+        .contextMenu { Button("Remove Leftover Folder…", action: onRemove) }
+        .help(path)
     }
 }
 
 private struct CommitRow: View {
     @Environment(\.dmMetrics) private var m
     let commit: GitSnapshot.Commit
-    let rowHeight: CGFloat
+    let index: Int
+    let isLast: Bool
     let copy: (String, String) -> Void
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: m.pt(5)) {
-            Text(commit.subject)
-                .font(.dm(12))
-                .foregroundStyle(Color.dmRowText)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            if let badge = commit.primaryRef {
-                DMPill(
-                    text: Self.shortRef(badge),
-                    color: Self.refColor(badge),
-                    font: .dm(9, weight: .semibold),
-                    backgroundOpacity: 0.18
-                )
-                .fixedSize()
+        HStack(alignment: .top, spacing: m.pt(10)) {
+            ZStack(alignment: .top) {
+                Rectangle()
+                    .fill(Color.dmStroke)
+                    .frame(width: 1)
+                    .padding(.top, index == 0 ? m.pt(8) : 0)
+                    .frame(maxHeight: isLast ? m.pt(8) : .infinity, alignment: .top)
+                dot.padding(.top, m.pt(4))
             }
-            Spacer(minLength: m.space.xs)
-            Text(commit.sha)
-                .font(.dm(11, design: .monospaced))
-                .foregroundStyle(Color.dmMuted)
-                .fixedSize()
+            .frame(width: m.pt(9))
+            VStack(alignment: .leading, spacing: m.pt(2)) {
+                Text(commit.subject)
+                    .font(.dm(12.5, weight: .medium))
+                    .foregroundStyle(Color.dmRowText)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: m.pt(6)) {
+                    Text(commit.sha).font(.dm(10.5, design: .monospaced)).foregroundStyle(Color.dmMuted.opacity(0.7))
+                    Text(verbatim: "\(commit.author) · \(commit.age)").font(.dm(11)).foregroundStyle(Color.dmMuted)
+                    if index == 0 {
+                        Text(verbatim: "HEAD").font(.dm(10.5, weight: .bold)).foregroundStyle(Color.dmSpecial)
+                    }
+                }
+            }
+            .padding(.vertical, m.pt(5))
+            Spacer(minLength: 0)
+            if hovering {
+                DMIconButton(systemImage: "doc.on.doc", size: 11, tint: nil) { copy(commit.sha, "Copied SHA") }
+                    .help("Copy SHA")
+                    .padding(.top, m.pt(3))
+            }
         }
-        .padding(.horizontal, m.space.sm)
-        .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
-        .background(DMRowBackground(selected: false, hovering: hovering))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture { copy(commit.sha, "Copied SHA") }
         .contextMenu {
             Button("Copy SHA") { copy(commit.sha, "Copied SHA") }
             Button("Copy subject") { copy(commit.subject, "Copied subject") }
         }
-        .help(tooltip)
+        .help(commit.refs.isEmpty ? commit.subject : commit.subject + "\n" + commit.refs.joined(separator: ", "))
     }
 
-    private var tooltip: String {
-        let head = "\(commit.subject)\n\(commit.author) · \(commit.age)"
-        return commit.refs.isEmpty ? head : head + "\n" + commit.refs.joined(separator: ", ")
-    }
-
-    private static func shortRef(_ ref: String) -> String {
-        ref.count <= 16 ? ref : String(ref.prefix(15)) + "…"
-    }
-
-    private static func refColor(_ ref: String) -> Color {
-        if ref.hasPrefix("tag: ") { return Color.dmCaution }
-        if ref.contains("/") { return Color.dmMuted }
-        return Color.dmLink
+    @ViewBuilder
+    private var dot: some View {
+        if index == 0 {
+            Circle().fill(Color.dmSpecial)
+                .frame(width: m.pt(9), height: m.pt(9))
+                .background(Circle().fill(Color.dmSpecial.opacity(0.18)).padding(-m.pt(3)))
+        } else {
+            Circle().fill(Color.dmContentBg)
+                .frame(width: m.pt(9), height: m.pt(9))
+                .overlay(Circle().strokeBorder(Color.dmMuted.opacity(0.7), lineWidth: 2))
+        }
     }
 }

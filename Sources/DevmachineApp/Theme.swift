@@ -166,6 +166,13 @@ extension Color {
         return Color(ink.contrast(on: fill) >= paper.contrast(on: fill) ? ink : paper)
     }
 
+    static func dmCalm(_ token: ThemeColorToken, saturation scale: CGFloat = 0.42, brightness ceiling: CGFloat = 0.82) -> Color {
+        let source = ThemeRuntime.shared.current.color(token).nsColor.usingColorSpace(.sRGB) ?? .gray
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        source.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+        return Color(nsColor: NSColor(hue: hue, saturation: saturation * scale, brightness: min(brightness, ceiling), alpha: alpha))
+    }
+
     static var dmContentBgHex: UInt32 { ThemeRuntime.shared.current.color(.content).rgbHex }
     static var dmSidebarBgHex: UInt32 { ThemeRuntime.shared.current.color(.sidebar).rgbHex }
 }

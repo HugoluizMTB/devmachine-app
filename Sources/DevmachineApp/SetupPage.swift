@@ -1334,7 +1334,7 @@ struct SetupPage: View {
 
     private var creditPhoto: WallpaperPhoto? {
         switch form.wallpaper {
-        case .gradient, .networkMap:
+        case .gradient, .networkMap, .image:
             return nil
         case .bundled:
             return wallpapers.library.bundledPhoto
@@ -1355,7 +1355,7 @@ struct SetupPage: View {
         switch choice {
         case .bundled: photoID = library.bundledPhoto?.id
         case .unsplash(let id): photoID = id
-        case .gradient, .networkMap: photoID = nil
+        case .gradient, .networkMap, .image: photoID = nil
         }
 
         let theme = photoID.flatMap { library.theme(ofPhoto: $0) } ?? library.themes.first

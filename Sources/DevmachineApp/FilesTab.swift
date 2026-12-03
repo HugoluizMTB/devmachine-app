@@ -32,6 +32,7 @@ struct FilesTab: View {
     /// The CLI moves files as a workspace's account; a remote tree with no
     /// workspace behind it offers no transfers.
     var workspace: String?
+    @ObservedObject var git: GitStore
     @ObservedObject var transfers: FileTransferStore = .shared
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var filesStore: FilesStore
@@ -46,6 +47,7 @@ struct FilesTab: View {
             if let root = store.root {
                 header(root)
                 searchField
+                changesLine
                 if let error = store.errorText {
                     message(error)
                         .padding(.horizontal, m.pt(14))
@@ -64,11 +66,16 @@ struct FilesTab: View {
         .onAppear {
             store.start(target)
             search.open(target)
+            git.start(target, workspace: workspace)
         }
-        .onDisappear { store.stop() }
+        .onDisappear {
+            store.stop()
+            git.stop()
+        }
         .onChange(of: target.key) { _, _ in
             store.start(target)
             search.open(target)
+            git.start(target, workspace: workspace)
         }
         .onChange(of: query) { _, value in search.query = value }
         .onChange(of: model.revealInTree) { _, path in
@@ -79,27 +86,58 @@ struct FilesTab: View {
     }
 
     private func header(_ root: String) -> some View {
-        DMSection(
-            headerSpacing: 6,
-            padding: EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14),
-            label: {
-                Text(Self.shortPath(root))
-                    .font(.dm(11, design: .monospaced))
-                    .foregroundStyle(Color.dmMuted)
-                    .lineLimit(1)
-                    .truncationMode(.head)
-                    .help(root)
-            },
-            trailing: {
-                if transfers.busy.contains(root) {
-                    ProgressView().controlSize(.small)
-                }
-                DMIconButton(systemImage: "arrow.clockwise", size: 11, hitSize: DMHitSize.compact) {
-                    store.refresh()
-                }
-                .help("Refresh")
+        HStack(spacing: m.pt(4)) {
+            (Text(verbatim: (root as NSString).lastPathComponent).foregroundColor(Color.dmInk).fontWeight(.semibold)
+                + Text(verbatim: " on \(workspace ?? (target.isLocal ? "this Mac" : "the machine"))").foregroundColor(Color.dmMuted))
+                .font(.dm(12))
+                .lineLimit(1)
+                .help(root)
+            Spacer(minLength: 0)
+            if transfers.busy.contains(root) {
+                ProgressView().controlSize(.small)
             }
-        )
+            DMIconButton(
+                systemImage: store.hasExpandedFolders ? "chevron.up" : "chevron.down",
+                size: 11, tint: nil
+            ) { store.toggleAll() }
+            .help(store.hasExpandedFolders ? "Collapse every folder" : "Expand the folders read so far")
+            DMIconButton(systemImage: "arrow.clockwise", size: 11, tint: nil) {
+                store.refresh()
+                git.refresh()
+            }
+            .help("Refresh")
+        }
+        .padding(.leading, m.pt(18))
+        .padding(.trailing, m.pt(12))
+        .padding(.top, m.pt(8))
+        .padding(.bottom, m.pt(6))
+    }
+
+    private var changeLetters: [String: String] {
+        guard let snapshot = git.snapshot else { return [:] }
+        return Dictionary(uniqueKeysWithValues: snapshot.changes.map { (snapshot.root + "/" + $0.key, $0.value) })
+    }
+
+    @ViewBuilder
+    private var changesLine: some View {
+        if let snapshot = git.snapshot, snapshot.isDirty || snapshot.ahead > 0 {
+            let modified = snapshot.changes.values.filter { $0 == "M" || $0 == "R" }.count
+            let added = snapshot.changes.values.filter { $0 == "A" || $0 == "U" }.count
+            let deleted = snapshot.changes.values.filter { $0 == "D" }.count
+            HStack(spacing: m.pt(8)) {
+                if modified > 0 { Text(verbatim: "\(modified) modified").foregroundStyle(Color.dmCalm(.caution)).fontWeight(.semibold) }
+                if added > 0 { Text(verbatim: "\(added) added").foregroundStyle(Color.dmCalm(.success)).fontWeight(.semibold) }
+                if deleted > 0 { Text(verbatim: "\(deleted) deleted").foregroundStyle(Color.dmCalm(.danger)).fontWeight(.semibold) }
+                Spacer(minLength: 0)
+                Text(verbatim: [snapshot.isDirty ? "uncommitted" : nil, snapshot.ahead > 0 ? "not pushed" : nil]
+                    .compactMap { $0 }.joined(separator: ", "))
+                    .foregroundStyle(Color.dmMuted.opacity(0.7))
+            }
+            .font(.dm(11.5))
+            .lineLimit(1)
+            .padding(.horizontal, m.pt(18))
+            .padding(.bottom, m.pt(8))
+        }
     }
 
     /// The same engine as ⌘P, in the panel: a field that finds a file anywhere
@@ -111,21 +149,16 @@ struct FilesTab: View {
         ) {
             if !query.isEmpty {
                 DMIconButton(systemImage: "xmark.circle.fill", size: 10) { query = "" }
+            } else {
+                DMKeyCap(key: "⌘P")
             }
-            DMIconButton(
-                systemImage: store.hasExpandedFolders
-                    ? "arrow.down.right.and.arrow.up.left"
-                    : "arrow.up.left.and.arrow.down.right",
-                size: 10, hitSize: DMHitSize.compact
-            ) { store.toggleAll() }
-            .help(store.hasExpandedFolders ? "Collapse every folder" : "Expand the folders read so far")
         }
         .onSubmit { openFirstHit() }
-        .padding(.horizontal, m.space.md)
-        .padding(.vertical, m.pt(5))
-        .background(Color.dmHover, in: RoundedRectangle(cornerRadius: m.radius.control, style: .continuous))
-        .padding(.horizontal, m.space.md)
-        .padding(.bottom, m.space.sm)
+        .padding(.horizontal, m.pt(10))
+        .frame(height: m.pt(30))
+        .background(Color.dmBand, in: RoundedRectangle(cornerRadius: m.radius.control, style: .continuous))
+        .padding(.horizontal, m.pt(14))
+        .padding(.bottom, m.pt(10))
     }
 
     /// What the field found. Opening a hit also points the tree at it, so the
@@ -187,6 +220,7 @@ struct FilesTab: View {
                             expanded: store.expanded.contains(row.path),
                             loading: store.loading.contains(row.path) || transfers.busy.contains(row.path),
                             selected: store.selected == row.path,
+                            status: changeLetters[row.path],
                             tap: { tapped(row) },
                             copyPath: { copy(row.path, label: "Copied path") },
                             copyRelativePath: {
@@ -199,7 +233,11 @@ struct FilesTab: View {
                     }
                 }
             }
-            .padding(.vertical, m.space.sm)
+            .padding(m.pt(4))
+            .background(Color.dmContentBg, in: RoundedRectangle(cornerRadius: m.pt(12), style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: m.pt(12), style: .continuous).strokeBorder(Color.dmDivider, lineWidth: 1).allowsHitTesting(false))
+            .padding(.horizontal, m.pt(10))
+            .padding(.bottom, m.pt(10))
         }
         .onDrop(of: [.fileURL], isTargeted: $rootTargeted) { providers in
             guard let root = store.root else { return false }
@@ -328,10 +366,10 @@ struct FilesTab: View {
         model.flashToast(label)
     }
 
-    static let rowHeight: CGFloat = 22
+    static let rowHeight: CGFloat = 28
 
     static func indent(_ depth: Int) -> CGFloat {
-        CGFloat(depth) * 14
+        CGFloat(depth) * 16
     }
 
     static func shortPath(_ path: String) -> String {
@@ -346,6 +384,7 @@ struct FileTreeRowView: View {
     let expanded: Bool
     let loading: Bool
     let selected: Bool
+    var status: String? = nil
     let tap: () -> Void
     let copyPath: () -> Void
     let copyRelativePath: () -> Void
@@ -369,17 +408,28 @@ struct FileTreeRowView: View {
         HStack(spacing: m.pt(5)) {
             chevron
             Image(systemName: FileTreeIcon.name(for: row, expanded: expanded))
-                .font(.dm(10))
-                .foregroundStyle(iconColor)
-                .frame(width: m.pt(12), alignment: .center)
-            Text(row.name)
                 .font(.dm(12))
+                .foregroundStyle(iconColor)
+                .frame(width: m.pt(16), alignment: .center)
+            Text(row.name)
+                .font(.dm(12.5))
                 .foregroundStyle(dimmed ? Color.dmMuted : Color.dmRowText)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: m.space.xs)
             if loading {
                 ProgressView().controlSize(.small)
+            } else if hovering {
+                DMIconButton(systemImage: "doc.on.doc", size: 11, tint: nil, action: copyPath)
+                    .help("Copy path")
+                if let download = transfer.download {
+                    DMIconButton(systemImage: "arrow.down.to.line", size: 11, tint: nil, action: download)
+                        .help(transfer.downloadTitle ?? "Download")
+                }
+            } else if let status {
+                Text(verbatim: status)
+                    .font(.dm(10.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Self.statusColor(status))
             }
         }
         .padding(.leading, FilesTab.indent(row.depth) + 8)
@@ -430,6 +480,14 @@ struct FileTreeRowView: View {
     private var background: some View {
         DMRowBackground(
             selected: selected || targeted, hovering: hovering, selectedColor: Self.accent.opacity(0.22))
+    }
+
+    static func statusColor(_ letter: String) -> Color {
+        switch letter {
+        case "A", "U": return .dmCalm(.success)
+        case "D", "C": return .dmCalm(.danger)
+        default: return .dmCalm(.caution)
+        }
     }
 
     private var dimmed: Bool {

@@ -24,23 +24,22 @@ struct WidgetEditorView: View {
                 },
                 onCancel: { self.choosing = nil })
         } else {
-            VStack(alignment: .leading, spacing: m.space.md) {
-                Text(verbatim: model.heading).font(.dm(13, weight: .semibold))
-                ScrollView {
-                    VStack(alignment: .leading, spacing: m.space.md) { fields }
-                }
-                .frame(maxHeight: m.pt(420))
-                if let message = model.formProblem {
-                    DMBanner(message: message, lineLimit: 4) { EmptyView() }
-                }
-                HStack {
-                    Spacer()
-                    DMButton("Cancel", variant: .outline, size: .small, action: onDone)
-                    DMButton("Save", variant: .primary, size: .small) { if model.save(to: target) { onDone() } }
-                }
-            }
-            .padding(m.space.lg)
-            .frame(minWidth: 0, idealWidth: m.card.sheet, maxWidth: m.card.sheet)
+            DMDialog(
+                title: model.heading, systemImage: "square.grid.2x2", width: 560, onClose: onDone,
+                content: {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: m.pt(14)) { fields }
+                    }
+                    .frame(maxHeight: m.pt(420))
+                    if let message = model.formProblem {
+                        DMBanner(message: message, lineLimit: 4) { EmptyView() }
+                    }
+                },
+                trailing: {
+                    DMButton("Cancel", variant: .ghost, action: onDone)
+                    DMButton("Save", variant: .primary) { if model.save(to: target) { onDone() } }
+                        .keyboardShortcut(.defaultAction)
+                })
         }
     }
 

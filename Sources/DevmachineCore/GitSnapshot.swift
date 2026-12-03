@@ -60,6 +60,7 @@ public struct GitSnapshot: Equatable, Sendable {
     /// Folders that still point at this repository as a worktree git no
     /// longer lists: what a remove that failed halfway leaves behind.
     public let leftovers: [String]
+    public let changes: [String: String]
 
     public init(
         root: String,
@@ -71,7 +72,8 @@ public struct GitSnapshot: Equatable, Sendable {
         detachedHead: String? = nil,
         worktrees: [Worktree] = [],
         commits: [Commit] = [],
-        leftovers: [String] = []
+        leftovers: [String] = [],
+        changes: [String: String] = [:]
     ) {
         self.root = root
         self.branch = branch
@@ -83,6 +85,7 @@ public struct GitSnapshot: Equatable, Sendable {
         self.worktrees = worktrees
         self.commits = commits
         self.leftovers = leftovers
+        self.changes = changes
     }
 
     public var isDirty: Bool { dirtyFiles > 0 }
@@ -113,7 +116,8 @@ public enum GitSnapshotParser {
             detachedHead: status.detachedHead,
             worktrees: parseWorktreeList(sections.count > 1 ? sections[1] : ""),
             commits: parseCommits(sections.count > 2 ? sections[2] : ""),
-            leftovers: sections.count > 3 ? lines(sections[3]).filter { $0.hasPrefix("/") } : []
+            leftovers: sections.count > 3 ? lines(sections[3]).filter { $0.hasPrefix("/") } : [],
+            changes: status.changes
         )
     }
 
@@ -124,6 +128,33 @@ public enum GitSnapshotParser {
         var behind = 0
         var dirtyFiles = 0
         var detachedHead: String?
+        var changes: [String: String] = [:]
+    }
+
+    static func change(_ line: String) -> (path: String, letter: String)? {
+        let fields = line.split(separator: " ", omittingEmptySubsequences: false)
+        guard let kind = fields.first else { return nil }
+        switch kind {
+        case "?":
+            return (fields.dropFirst().joined(separator: " "), "U")
+        case "1", "2":
+            let skip = kind == "1" ? 8 : 9
+            guard fields.count > skip else { return nil }
+            let path = fields.dropFirst(skip).joined(separator: " ").split(separator: "\t").first.map(String.init) ?? ""
+            let xy = Array(fields[1])
+            let code = xy.first == "." ? (xy.last ?? "M") : (xy.first ?? "M")
+            switch code {
+            case "A": return (path, "A")
+            case "D": return (path, "D")
+            case "R", "C": return (path, "R")
+            default: return (path, "M")
+            }
+        case "u":
+            guard fields.count > 10 else { return nil }
+            return (fields.dropFirst(10).joined(separator: " "), "C")
+        default:
+            return nil
+        }
     }
 
     private static func parseStatus(_ statusLines: [String]) -> Status {
@@ -134,6 +165,7 @@ public enum GitSnapshotParser {
         for line in statusLines {
             guard line.hasPrefix("#") else {
                 status.dirtyFiles += 1
+                if let change = change(line) { status.changes[change.path] = change.letter }
                 continue
             }
             let header = line.dropFirst().trimmingCharacters(in: .whitespaces)

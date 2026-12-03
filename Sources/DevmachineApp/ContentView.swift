@@ -36,11 +36,14 @@ struct ContentView: View {
             if model.showsOnboarding {
                 OnboardingPage(onStart: { Task { await model.completeOnboarding(saving: settingsStore) } })
             } else {
-                Group {
-                    switch model.appMode {
-                    case .chats: ChatsView(store: chats)
-                    case .schedule: ScheduleModeView()
-                    case .code: mainRow
+                HStack(spacing: 0) {
+                    AppRail()
+                    Group {
+                        switch model.appMode {
+                        case .chats: ChatsView(store: chats)
+                        case .schedule: ScheduleModeView()
+                        case .code: mainRow
+                        }
                     }
                 }
                     .onAppear { stats.start() }
@@ -55,7 +58,8 @@ struct ContentView: View {
         .overlay(alignment: .topLeading) {
             if !model.showsOnboarding, windowButtons != .zero {
                 let center = SidebarTogglePlacement.center(
-                    collapsed: model.sidebarCollapsed, sidebarWidth: m.pt(model.sidebarWidth), buttons: windowButtons)
+                    collapsed: model.sidebarCollapsed, sidebarWidth: m.pt(AppRail.width) + m.pt(model.sidebarWidth),
+                    buttons: windowButtons, railWidth: m.pt(AppRail.width))
                 SidebarToggleButton()
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.windowSpace)) } action: {
                         toggleFrame = $0
@@ -76,11 +80,12 @@ struct ContentView: View {
         .toolbarBackground(.hidden, for: .windowToolbar)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { titlebarHeight = $0 }
         .coordinateSpace(.named(Self.windowSpace))
-        .background(Color.dmSidebarBg)
+        .background(ThemeRuntime.shared.isLight ? Color.dmSidebarBg : Color.dmShade)
         .overlay {
             if model.showFileSearch, let target = model.commandTarget(for: model.selection) {
                 ZStack(alignment: .top) {
-                    Color.dmShade.opacity(0.35)
+                    Color.dmShade.opacity(0.55)
+                        .background(.ultraThinMaterial.opacity(0.4))
                         .ignoresSafeArea()
                         .onTapGesture { model.showFileSearch = false }
                     FileSearchPaletteView(store: fileSearch, target: target)
@@ -91,7 +96,8 @@ struct ContentView: View {
             }
             if model.showCommandPalette {
                 ZStack(alignment: .top) {
-                    Color.dmShade.opacity(0.35)
+                    Color.dmShade.opacity(0.55)
+                        .background(.ultraThinMaterial.opacity(0.4))
                         .ignoresSafeArea()
                         .onTapGesture { model.showCommandPalette = false }
                     CommandPaletteView()
@@ -276,8 +282,10 @@ struct ContentView: View {
     private var mainRow: some View {
         HStack(spacing: 0) {
             SidebarView()
-                .frame(width: model.sidebarCollapsed ? 0 : m.pt(model.sidebarWidth))
+                .frame(width: model.sidebarCollapsed ? 0 : m.pt(model.sidebarWidth), alignment: .leading)
                 .clipped()
+                .allowsHitTesting(!model.sidebarCollapsed)
+                .floatingPanel(fill: .dmSidebarBg)
                 .modifier(SidebarUnderTitlebar())
             if !model.sidebarCollapsed {
                 sidebarDivider
@@ -287,6 +295,8 @@ struct ContentView: View {
             } trailing: {
                 DocumentPane()
             }
+            .floatingPanel()
+            .ignoresSafeArea(edges: .top)
             .onChange(of: showsDocumentPane) { _, shown in
                 if !shown { split.paneClosed() }
             }
@@ -363,6 +373,8 @@ struct ContentView: View {
             .modifier(SidebarUnderTitlebar())
             ContextPanel(store: model.context)
                 .frame(width: m.pt(model.contextWidth))
+                .floatingPanel(fill: .dmSidebarBg)
+                .padding(.trailing, m.space.md)
                 .modifier(SidebarUnderTitlebar())
         }
     }
@@ -382,7 +394,8 @@ private struct PageHost: View {
         // `.general` while the website's screenshot walk owns the window.
         case .setup:
             SetupPage(form: settingsStore.settingsPageDraft(initialSection: DemoSnapshots.setupInitialSection))
-        case .stats: StatsView()
+        case .stats: UsageOverview()
+        case .pullRequests: PullRequestsPage()
         case .focus:
             if detachedPlaces.isDetached(.focus) {
                 DetachedPlaceholder(place: .focus)
@@ -402,6 +415,7 @@ private struct PageHost: View {
 
 private struct MainPane: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.dmMetrics) private var m
     @ObservedObject private var detachedPlaces = DetachedPlaces.shared
     @EnvironmentObject var viewerStore: FileViewerStore
     /// The title bar's height while the sidebar is closed: the window buttons
@@ -419,7 +433,9 @@ private struct MainPane: View {
             WallpaperBackground(style: .ambient)
 
             VStack(spacing: 0) {
-                if showsTabStrip {
+                if let selected = model.selection, model.appMode == .code, !isInSessionGrid(selected) {
+                    SessionHeaderBar(item: selected)
+                } else if showsTabStrip {
                     CenterTabStrip()
                 }
                 ZStack {
@@ -431,11 +447,19 @@ private struct MainPane: View {
                     // tab would: the terminal is unmounted, not resized, and comes
                     // back as it was (`AppModel.fileClosed`).
                     if let selected = model.selection, !isInSessionGrid(selected) {
-                        if viewerStore.isOpen {
-                            fileViewer
-                        } else {
-                            terminal(for: selected)
+                        Group {
+                            if viewerStore.isOpen {
+                                fileViewer
+                            } else {
+                                terminal(for: selected)
+                            }
                         }
+                        .clipShape(RoundedRectangle(cornerRadius: m.radius.tile, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: m.radius.tile, style: .continuous)
+                                .strokeBorder(Color.dmDivider, lineWidth: 1)
+                                .allowsHitTesting(false))
+                        .padding([.horizontal, .bottom], m.pt(10))
                     }
                     switch MainPaneVisibility.home(
                         hasSelection: model.selection != nil, activePage: model.activePage,
@@ -443,7 +467,7 @@ private struct MainPane: View {
                     case .hidden:
                         EmptyView()
                     case .canvas:
-                        HomeView()
+                        HomeRoot()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     case .placeholder:
                         DetachedPlaceholder(place: .home)

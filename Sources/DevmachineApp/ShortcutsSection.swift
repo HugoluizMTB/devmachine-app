@@ -9,12 +9,7 @@ struct ShortcutsSection: View {
         DMSection(
             contentSpacing: 9,
             padding: EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14),
-            label: {
-                Text("SHORTCUTS")
-                    .font(.dm(10, weight: .bold))
-                    .kerning(0.5)
-                    .foregroundStyle(Color.dmMuted)
-            },
+            label: { ContextCardTitle(title: "SHORTCUTS") },
             trailing: {
                 DMIconButton(systemImage: "gearshape", size: 11, hitSize: DMHitSize.compact) {
                     showEditor = true

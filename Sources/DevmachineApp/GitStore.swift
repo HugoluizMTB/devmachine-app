@@ -81,6 +81,8 @@ final class GitStore: ObservableObject {
 
     @Published var snapshot: GitSnapshot?
     @Published var errorText: String?
+    @Published private(set) var syncing: String?
+    @Published var syncFailure: String?
     @Published var isLoading = false
     @Published var removal: WorktreeRemovalRequest?
     @Published var mergedRemoval: MergedRemovalRequest?
@@ -391,6 +393,36 @@ final class GitStore: ObservableObject {
     func cancelMergedRemoval() {
         guard mergedRemoval?.isRemoving != true else { return }
         mergedRemoval = nil
+    }
+
+    func pull() { sync("Pull", "pull --ff-only") }
+
+    func push() { sync("Push", "push") }
+
+    func commit(message: String) {
+        let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let root = snapshot?.root else { return }
+        sync("Commit", "add -A && git -C \(Self.shellQuote(root)) commit -m \(Self.shellQuote(text))")
+    }
+
+    private func sync(_ title: String, _ arguments: String) {
+        guard syncing == nil, let target = current, let root = snapshot?.root else { return }
+        syncing = title
+        syncFailure = nil
+        run("git -C \(Self.shellQuote(root)) \(arguments)", on: target) { store, result in
+            store.syncing = nil
+            if result?.exitCode != 0 {
+                let output = [result?.stderr, result?.stdout]
+                    .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .first { !$0.isEmpty }
+                store.syncFailure = "\(title) failed: " + (output ?? "git could not run")
+            }
+            store.reload()
+        }
+    }
+
+    static func shellQuote(_ text: String) -> String {
+        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     // MARK: Private

@@ -5,9 +5,10 @@ import HarnessUsageKit
 
 struct StackStyle {
     let indicators: ScrollIndicatorVisibility
+    var cards = false
 
     static var sidebar: StackStyle { StackStyle(indicators: .hidden) }
-    static var contextSidebar: StackStyle { StackStyle(indicators: .automatic) }
+    static var contextSidebar: StackStyle { StackStyle(indicators: .automatic, cards: true) }
 }
 
 /// The whole catalog, not just its release, for the reason `HomeJobsTrigger`
@@ -62,13 +63,29 @@ struct StackBoardView: View {
         self.isVisible = isVisible
     }
 
-    private var shown: [StackEntry] { drag?.entries ?? controller.board.entries }
+    private var shown: [StackEntry] {
+        if let entries = drag?.entries { return entries }
+        guard style.cards else { return controller.board.entries }
+        let entries = controller.board.entries
+        return entries.filter(Self.isAsk) + entries.filter { !Self.isAsk($0) }
+    }
+
+    private static func isAsk(_ entry: StackEntry) -> Bool { entry.type.hasSuffix("/ask") || entry.type == "ask" }
+
+    private var addsAsk: Bool {
+        style.cards && drag == nil && model.selectedSessionTarget != nil && !controller.board.entries.contains(where: Self.isAsk)
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                banner
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bannerHeight = $0 }
+                VStack(alignment: .leading, spacing: 0) {
+                    banner
+                    if addsAsk {
+                        AskWidgetView(context: model.context).modifier(ContextCard())
+                    }
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bannerHeight = $0 }
                 ForEach(Array(shown.enumerated()), id: \.element.id) { index, entry in
                     row(entry, index: index)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[entry.id] = $0 }
@@ -175,6 +192,7 @@ struct StackBoardView: View {
                 }
             }
         }
+        .modifier(OptionalContextCard(enabled: style.cards && !entry.collapsed))
         .environment(\.stackWidgetChrome, chrome)
         .environment(\.stackFillHeight, fillHeight(excluding: entry.id))
         .onHover { inside in
@@ -342,4 +360,12 @@ private struct StackSourcesReader<Content: View>: View {
     @ViewBuilder let content: (WidgetSourceController) -> Content
 
     var body: some View { content(sources) }
+}
+
+private struct OptionalContextCard: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled { content.modifier(ContextCard()) } else { content }
+    }
 }

@@ -57,8 +57,8 @@ struct ScheduledView: View {
     private var header: some View {
         HStack(spacing: m.pt(10)) {
             Text("Scheduled")
-                .font(.dm(13, weight: .semibold))
-                .foregroundStyle(Color.dmRowText)
+                .font(.dm(20, weight: .bold))
+                .foregroundStyle(Color.dmInk)
             DMSearchField(prompt: "Search tasks", text: $searchText)
                 .frame(maxWidth: m.pt(240))
                 .padding(.horizontal, m.space.md)
@@ -99,6 +99,9 @@ struct ScheduledView: View {
         } else {
             VStack(spacing: 0) {
                 workspaceErrors
+                ScheduleWeekView(rows: store.rows) { store.selectedID = $0 }
+                    .padding(.horizontal, m.pt(18))
+                    .padding(.bottom, m.space.md)
                 HStack(spacing: 0) {
                     list
                     if let id = store.selectedID, let row = store.row(id) {

@@ -5,7 +5,7 @@ import Foundation
 /// `ThemeReader`: there is no second copy of their colours in code.
 public enum BuiltInThemes {
     /// In the order Settings lists them; the first is the default.
-    public static let names = ["obsidian", "daylight", "campfire"]
+    public static let names = ["obsidian", "obsidian-gold", "daylight", "campfire"]
 
     public static let all: [DMTheme] = names.map(load)
 
@@ -37,9 +37,11 @@ public enum BuiltInThemes {
 
     static func source(named name: String, in directories: [URL]) -> String? {
         for directory in directories {
-            let url = directory.appendingPathComponent(bundleName)
-                .appendingPathComponent("BuiltIn/\(name).yml")
-            if let text = try? String(contentsOf: url, encoding: .utf8) { return text }
+            let bundle = directory.appendingPathComponent(bundleName)
+            for inner in ["BuiltIn", "Contents/Resources/BuiltIn"] {
+                let url = bundle.appendingPathComponent("\(inner)/\(name).yml")
+                if let text = try? String(contentsOf: url, encoding: .utf8) { return text }
+            }
         }
         return nil
     }

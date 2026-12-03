@@ -10,8 +10,9 @@ struct SidebarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             topBar
+            SidebarGoToField()
+                .padding(.bottom, m.space.md)
             StackBoardView(controller: stacks, style: .sidebar, isVisible: !model.sidebarCollapsed)
-            footerRow
         }
         .background(Color.dmSidebarBg)
         .task { await machines.load() }
@@ -23,29 +24,6 @@ struct SidebarView: View {
     private var selectedWorkspace: String? {
         guard case let .session(alias, _) = model.selection else { return nil }
         return model.visibleWorkspaces.first { $0.alias == alias }?.name
-    }
-
-    private var footerRow: some View {
-        HStack(spacing: 0) {
-            footerButton("chart.bar") { model.showPage(.stats) }
-                .help("Stats")
-            if model.hasCaddyMachine {
-                footerButton("globe") { model.showPage(.subdomains) }
-                    .help("Publish")
-                    .demoClickTarget("footer:published-apps")
-            }
-            footerButton("gearshape") { model.showPage(.setup) }
-                .help("Settings (⌘,)")
-        }
-        .padding(.horizontal, m.space.lg)
-        .padding(.vertical, m.space.md)
-    }
-
-    private func footerButton(_ systemImage: String, action: @escaping () -> Void) -> some View {
-        DMIconButton(
-            systemImage: systemImage, size: DMMetrics.baseFontSize, hitSize: DMHitSize.footer,
-            fillsWidth: true,
-            action: action)
     }
 
     private var topBar: some View {

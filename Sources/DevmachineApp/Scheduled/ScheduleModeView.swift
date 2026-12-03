@@ -11,15 +11,17 @@ struct ScheduleModeView: View {
         HStack(spacing: 0) {
             if !model.sidebarCollapsed {
                 ScheduleSidebar()
-                    .modifier(SidebarUnderTitlebar())
                     .frame(width: m.pt(model.sidebarWidth))
-                Color.dmSidebarBg.frame(width: m.pt(6))
+                    .floatingPanel(fill: .dmSidebarBg)
+                    .modifier(SidebarUnderTitlebar())
+                Color.clear.frame(width: m.pt(6))
             }
             ScheduledView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.dmContentBg.ignoresSafeArea())
+                .floatingPanel()
+                .padding(.trailing, m.space.md)
+                .ignoresSafeArea(edges: .top)
         }
-        .background(Color.dmSidebarBg)
     }
 }
 
@@ -80,7 +82,6 @@ struct ScheduleSidebar: View {
             .onKeyPress(.upArrow) { move(-1, in: groups) }
             .accessibilityLabel("Scheduled tasks")
             .accessibilityHint("Up and down arrows move between tasks")
-            footer
         }
         .background(Color.dmSidebarBg)
         .onAppear { store.appear() }
@@ -122,27 +123,4 @@ struct ScheduleSidebar: View {
         .demoClickTarget("schedule-sidebar:\(row.id)")
     }
 
-    private var footer: some View {
-        HStack(spacing: 0) {
-            DMIconButton(
-                systemImage: "chart.bar", size: DMMetrics.baseFontSize, hitSize: DMHitSize.footer, fillsWidth: true
-            ) { model.showPage(.stats) }
-                .help("Stats")
-                .accessibilityLabel("Stats")
-            if model.hasCaddyMachine {
-                DMIconButton(
-                    systemImage: "globe", size: DMMetrics.baseFontSize, hitSize: DMHitSize.footer, fillsWidth: true
-                ) { model.showPage(.subdomains) }
-                    .help("Publish")
-                    .accessibilityLabel("Publish")
-            }
-            DMIconButton(
-                systemImage: "gearshape", size: DMMetrics.baseFontSize, hitSize: DMHitSize.footer, fillsWidth: true
-            ) { model.openSettings(.general) }
-                .help("Settings (⌘,)")
-                .accessibilityLabel("Settings")
-        }
-        .padding(.horizontal, m.space.lg)
-        .padding(.vertical, m.space.md)
-    }
 }

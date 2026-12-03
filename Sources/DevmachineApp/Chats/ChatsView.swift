@@ -15,9 +15,10 @@ struct ChatsView: View {
         HStack(spacing: 0) {
             if !model.sidebarCollapsed {
                 ChatsSidebar(store: store, rename: beginRename, delete: { deleting = $0 })
-                    .modifier(SidebarUnderTitlebar())
                     .frame(width: m.pt(model.sidebarWidth))
-                Color.dmSidebarBg.frame(width: m.pt(6))
+                    .floatingPanel(fill: .dmSidebarBg)
+                    .modifier(SidebarUnderTitlebar())
+                Color.clear.frame(width: m.pt(6))
             }
             Group {
                 if let id = store.selectedID {
@@ -28,9 +29,10 @@ struct ChatsView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.dmContentBg.ignoresSafeArea())
+            .floatingPanel()
+            .padding(.trailing, m.space.md)
+            .ignoresSafeArea(edges: .top)
         }
-        .background(Color.dmSidebarBg)
         .task { await store.refresh() }
         .alert("Rename chat", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Title", text: $newTitle)
@@ -114,7 +116,6 @@ struct ChatsSidebar: View {
             .onKeyPress(.upArrow) { move(-1) }
             .accessibilityLabel("Chats")
             .accessibilityHint("Up and down arrows move between chats")
-            footer
         }
         .background(Color.dmSidebarBg)
     }
@@ -158,24 +159,4 @@ struct ChatsSidebar: View {
         .accessibilityAction(named: "Delete") { delete(chat.id) }
     }
 
-    private var footer: some View {
-        HStack(spacing: 0) {
-            footerButton("chart.bar") { model.showPage(.stats) }
-                .dmHelp("Stats")
-            if model.hasCaddyMachine {
-                footerButton("globe") { model.showPage(.subdomains) }
-                    .dmHelp("Publish")
-            }
-            footerButton("gearshape") { model.openSettings(.chats) }
-                .dmHelp("Settings (⌘,)")
-        }
-        .padding(.horizontal, m.space.lg)
-        .padding(.vertical, m.space.md)
-    }
-
-    private func footerButton(_ systemImage: String, action: @escaping () -> Void) -> some View {
-        DMIconButton(
-            systemImage: systemImage, size: DMMetrics.baseFontSize, hitSize: DMHitSize.footer, fillsWidth: true,
-            action: action)
-    }
 }

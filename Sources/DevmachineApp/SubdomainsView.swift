@@ -98,9 +98,14 @@ struct SubdomainsView: View {
 
     private var header: some View {
         HStack(spacing: m.pt(10)) {
-            Text("Publish")
-                .font(.dm(13, weight: .semibold))
-                .foregroundStyle(Color.dmRowText)
+            VStack(alignment: .leading, spacing: m.pt(2)) {
+                Text("Published apps")
+                    .font(.dm(26, weight: .bold))
+                    .foregroundStyle(Color.dmInk)
+                Text(verbatim: "Ports your workspaces publish over https, through Caddy on each machine.")
+                    .font(.dm(13))
+                    .foregroundStyle(Color.dmMuted)
+            }
 
             DMSearchField(prompt: "Search published apps", text: $searchText)
                 .frame(maxWidth: m.pt(240))
@@ -121,14 +126,14 @@ struct SubdomainsView: View {
                     model.openSettings(.dnsProviders)
                 }
             }
-            DMButton("Add app", systemImage: "plus", size: .small) {
+            DMButton("Add app", systemImage: "plus") {
                 showAdd = true
             }
             .disabled(settingsStore.settings == nil)
         }
-        .padding(.horizontal, m.pt(14))
-        .padding(.top, m.pt(10))
-        .padding(.bottom, m.space.sm)
+        .padding(.horizontal, m.pt(26))
+        .padding(.top, m.pt(24))
+        .padding(.bottom, m.space.md)
     }
 
     /// One tab per configured machine; each loads, fails and counts on its
@@ -383,16 +388,22 @@ struct SubdomainsView: View {
 
     private func siteRow(_ row: SubdomainRow) -> some View {
         HStack(spacing: m.pt(10)) {
-            HStack(spacing: m.space.sm) {
-                Image(systemName: "globe")
-                    .font(.dm(11))
-                    .foregroundStyle(Color.dmMuted)
-                Text(row.site.host)
-                    .font(.dm(12))
-                    .foregroundStyle(Color.dmRowText)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .demoClickTarget("site:\(row.site.host)")
+            HStack(spacing: m.pt(10)) {
+                Circle()
+                    .fill(statusColor(row.site.status))
+                    .frame(width: m.pt(8), height: m.pt(8))
+                VStack(alignment: .leading, spacing: m.pt(1)) {
+                    Text(row.site.host)
+                        .font(.dm(13, weight: .medium))
+                        .foregroundStyle(row.site.status == .published ? Color.dmLink : Color.dmRowText)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .demoClickTarget("site:\(row.site.host)")
+                    Text(verbatim: row.site.note ?? row.site.status.title)
+                        .font(.dm(11.5))
+                        .foregroundStyle(Color.dmMuted)
+                        .lineLimit(1)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .help(row.site.note ?? row.site.host)
@@ -424,7 +435,10 @@ struct SubdomainsView: View {
             if row.workspaceIsContainerHint {
                 Text(workspace).foregroundStyle(Color.dmMuted).italic()
             } else {
-                Text(workspace).foregroundStyle(Color.dmRowText)
+                HStack(spacing: m.pt(6)) {
+                    WorkspaceAvatar(name: workspace)
+                    Text(workspace).foregroundStyle(Color.dmRowText)
+                }
             }
         } else {
             Text("—").foregroundStyle(Color.dmMuted)

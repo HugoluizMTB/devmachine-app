@@ -14,38 +14,76 @@ struct OperatorChooserPage: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: m.space.xl) {
-                VStack(alignment: .leading, spacing: m.space.sm) {
-                    Text(verbatim: "Open the Operator session with")
-                        .font(.dm(17, weight: .semibold))
-                        .foregroundStyle(Color.dmRowText)
-                    Text(verbatim: last == nil ? Self.subtitle : Self.laterSubtitle)
-                        .font(.dm(12))
-                        .foregroundStyle(Color.dmMuted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: m.pt(200), maximum: m.pt(300)), spacing: m.space.lg)],
-                    alignment: .leading, spacing: m.space.lg
-                ) {
+            VStack(spacing: m.pt(12)) {
+                DMDialogGlyph(systemImage: "sparkles", size: 52)
+                    .padding(.bottom, m.pt(4))
+                Text(verbatim: "Open the Operator session with")
+                    .font(.dm(20, weight: .bold))
+                    .foregroundStyle(Color.dmInk)
+                Text(verbatim: last == nil ? Self.subtitle : Self.laterSubtitle)
+                    .font(.dm(13))
+                    .foregroundStyle(Color.dmMuted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: m.pt(8)) {
                     ForEach(options) { option in
-                        card(option)
+                        row(option)
                     }
                 }
+                .padding(.top, m.pt(8))
                 HStack(spacing: m.space.xs) {
                     Text(verbatim: "You can change this later in")
-                        .font(.dm(11))
+                        .font(.dm(12))
                         .foregroundStyle(Color.dmMuted)
                     DMButton("Settings → Coding agents", variant: .link, size: .small) {
                         model.openSettings(.harnesses)
                     }
                 }
             }
-            .padding(m.space.xxl)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(width: m.pt(480))
+            .padding(.vertical, m.pt(56))
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.dmContentBg)
+    }
+
+    private func row(_ option: HarnessLaunchOption) -> some View {
+        let selected = option.choice == last
+        let shape = RoundedRectangle(cornerRadius: m.pt(11), style: .continuous)
+        return Button { model.chooseOperatorProgram(option.choice) } label: {
+            HStack(spacing: m.pt(12)) {
+                picture(option)
+                    .frame(width: m.pt(34), height: m.pt(34))
+                    .clipShape(RoundedRectangle(cornerRadius: m.pt(9), style: .continuous))
+                VStack(alignment: .leading, spacing: m.pt(2)) {
+                    Text(verbatim: Self.title(for: option))
+                        .font(.dm(13.5, weight: .semibold))
+                        .foregroundStyle(Color.dmInk)
+                    Text(verbatim: Self.detail(for: option.choice, firstPick: last == nil))
+                        .font(.dm(12))
+                        .foregroundStyle(Color.dmMuted)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                if selected {
+                    Text(verbatim: "Last pick")
+                        .font(.dm(11, weight: .semibold))
+                        .foregroundStyle(Color.dmAccent)
+                        .padding(.horizontal, m.pt(8))
+                        .frame(height: m.pt(22))
+                        .background(Color.dmAccent.opacity(0.12), in: Capsule())
+                }
+            }
+            .padding(.horizontal, m.pt(12))
+            .padding(.vertical, m.pt(10))
+            .background(selected ? Color.dmAccent.opacity(0.06) : Color.dmBand, in: shape)
+            .overlay(shape.strokeBorder(selected ? Color.dmAccent.opacity(0.45) : Color.dmDivider, lineWidth: 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .demoClickTarget("operator:\(Self.title(for: option))")
     }
 
     static let subtitle = "Your workshop for devmachine itself: a session in your configuration folder. "
@@ -76,17 +114,6 @@ struct OperatorChooserPage: View {
             : "Starts in the configuration folder; ask it what you can do here."
     }
 
-    private func card(_ option: HarnessLaunchOption) -> some View {
-        DMPictureChoice(
-            title: Self.title(for: option), detail: Self.detail(for: option.choice, firstPick: last == nil),
-            selected: option.choice == last, pictureHeight: 96,
-            action: { model.chooseOperatorProgram(option.choice) }
-        ) {
-            picture(option)
-        }
-        .demoClickTarget("operator:\(Self.title(for: option))")
-    }
-
     @ViewBuilder
     private func picture(_ option: HarnessLaunchOption) -> some View {
         let tint = option.color ?? Color.dmRowText
@@ -101,10 +128,10 @@ struct OperatorChooserPage: View {
                     .interpolation(.high)
                     .scaledToFit()
                     .foregroundStyle(Color.dmRowText)
-                    .frame(width: m.pt(40), height: m.pt(40))
+                    .frame(width: m.pt(20), height: m.pt(20))
             } else {
                 Image(systemName: option.systemImage == "circle.fill" ? "sparkles" : option.systemImage)
-                    .font(.dm(28))
+                    .font(.dm(15))
                     .foregroundStyle(tint)
             }
         }

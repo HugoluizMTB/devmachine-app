@@ -35,9 +35,9 @@ enum SidebarNav {
 
     static func sectionTitle(_ mode: AppMode) -> String {
         switch mode {
-        case .code: return "WORKSPACES"
-        case .chats: return "CHATS"
-        case .schedule: return "SCHEDULE"
+        case .code: return "Workspaces"
+        case .chats: return "Chats"
+        case .schedule: return "Schedule"
         }
     }
 
@@ -131,12 +131,11 @@ struct SidebarSectionHeader<Trailing: View>: View {
 
     var body: some View {
         DMSection(
-            padding: EdgeInsets(top: 4, leading: 10, bottom: 0, trailing: 10),
+            padding: EdgeInsets(top: 4, leading: 12, bottom: 0, trailing: 8),
             label: {
                 Text(verbatim: title)
-                    .font(.dm(11, weight: .semibold))
-                    .kerning(0.8)
-                    .foregroundStyle(Color.dmMuted)
+                    .font(.dm(15, weight: .bold))
+                    .foregroundStyle(Color.dmInk)
             },
             trailing: trailing
         )
@@ -152,10 +151,7 @@ struct SidebarTopBlock<Trailing: View>: View {
     @Environment(\.dmMetrics) private var m
 
     var body: some View {
-        VStack(alignment: .leading, spacing: m.pt(10)) {
-            SidebarNavView()
-            SidebarSectionHeader(title: title, trailing: trailing)
-        }
+        SidebarSectionHeader(title: title, trailing: trailing)
         .padding(.bottom, bottomGap ? m.pt(SidebarHeaderSpacing.blockGap) : 0)
         .modifier(SidebarHeaderTop())
     }

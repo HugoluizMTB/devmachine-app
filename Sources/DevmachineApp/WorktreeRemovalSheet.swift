@@ -92,32 +92,31 @@ struct WorktreeRemovalSheet: View {
     @State private var options = WorktreeRemoval.Options()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: m.space.lg) {
-            Text(verbatim: WorktreeRemovalText.sheetTitle(request.kind))
-                .font(.headline)
-            VStack(alignment: .leading, spacing: m.pt(3)) {
+        DMDialog(
+            title: WorktreeRemovalText.sheetTitle(request.kind),
+            subtitle: [(request.worktree.path as NSString).lastPathComponent,
+                       request.kind == .leftover ? nil : (request.worktree.branch.map { "on \($0)" } ?? "detached HEAD")]
+                .compactMap { $0 }.joined(separator: " · "),
+            systemImage: "macwindow", tone: .danger,
+            content: {
                 Text(verbatim: request.worktree.path)
                     .font(.dm(11.5, design: .monospaced))
-                    .foregroundStyle(Color.dmRowText)
+                    .foregroundStyle(Color.dmMuted)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                if request.kind != .leftover {
-                    Text(verbatim: request.worktree.branch.map { "on \($0)" } ?? "detached HEAD")
-                        .font(.dm(11.5))
-                        .foregroundStyle(Color.dmMuted)
-                }
-            }
-            phaseBody
-            HStack {
-                Spacer()
-                DMButton(isFinished ? "Done" : "Cancel", variant: .outline, action: onCancel)
+                phaseBody
+            },
+            leading: {
+                Text(verbatim: "Runs on the machine, as the workspace's account.")
+                    .font(.dm(11.5))
+                    .foregroundStyle(Color.dmMuted)
+            },
+            trailing: {
+                DMButton(isFinished ? "Done" : "Cancel", variant: .ghost, action: onCancel)
                     .keyboardShortcut(.defaultAction)
                     .disabled(request.phase == .removing)
                 primaryButton
-            }
-        }
-        .padding(m.pt(20))
-        .frame(width: m.card.sheetLarge)
+            })
         .onExitCommand(perform: onCancel)
         .interactiveDismissDisabled(request.phase == .removing)
     }
@@ -394,15 +393,32 @@ struct MergedWorktreesRemovalSheet: View {
     private var canRemove: Bool { !request.checks.isEmpty }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: m.space.lg) {
-            Text(verbatim: WorktreeRemovalText.mergedTitle(request))
-                .font(.headline)
-            if request.results == nil {
-                Text(verbatim: "Each one has no uncommitted changes and every commit is already in the main branch.")
-                    .font(.dm(12))
-                    .foregroundStyle(Color.dmMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        DMDialog(
+            title: WorktreeRemovalText.mergedTitle(request),
+            subtitle: request.results == nil
+                ? "Each one has no uncommitted changes and every commit is already in the main branch." : nil,
+            systemImage: "macwindow", tone: .danger, width: 520,
+            content: { mergedContent },
+            trailing: {
+                DMButton(request.results == nil ? "Cancel" : "Done", variant: .ghost, action: onCancel)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(request.isRemoving)
+                if canRemove {
+                    DMButton(
+                        request.results == nil ? "Remove" : "Try again", variant: .danger, role: .destructive,
+                        isLoading: request.isRemoving
+                    ) {
+                        onRemove(deleteBranches)
+                    }
+                    .keyboardShortcut(.delete, modifiers: .command)
+                }
+            })
+        .onExitCommand(perform: onCancel)
+        .interactiveDismissDisabled(request.isRemoving)
+    }
+
+    @ViewBuilder
+    private var mergedContent: some View {
             VStack(alignment: .leading, spacing: m.space.sm) {
                 if let results = request.results {
                     ForEach(results, id: \.path) { resultRow($0) }
@@ -420,26 +436,6 @@ struct MergedWorktreesRemovalSheet: View {
                 .font(.dm(12))
                 .disabled(request.isRemoving)
             }
-            HStack {
-                Spacer()
-                DMButton(request.results == nil ? "Cancel" : "Done", variant: .outline, action: onCancel)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(request.isRemoving)
-                if canRemove {
-                    DMButton(
-                        request.results == nil ? "Remove" : "Try again", variant: .danger, role: .destructive,
-                        isLoading: request.isRemoving
-                    ) {
-                        onRemove(deleteBranches)
-                    }
-                    .keyboardShortcut(.delete, modifiers: .command)
-                }
-            }
-        }
-        .padding(m.pt(20))
-        .frame(width: m.card.sheet)
-        .onExitCommand(perform: onCancel)
-        .interactiveDismissDisabled(request.isRemoving)
     }
 
     private func checkRow(_ check: WorktreeCheck) -> some View {

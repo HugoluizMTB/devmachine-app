@@ -18,6 +18,12 @@ struct DocumentPane: View {
             strip
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .clipShape(RoundedRectangle(cornerRadius: m.radius.tile, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: m.radius.tile, style: .continuous)
+                        .strokeBorder(Color.dmDivider, lineWidth: 1)
+                        .allowsHitTesting(false))
+                .padding([.horizontal, .bottom], m.pt(10))
         }
         .background(Color.dmSidebarBg)
         .dmThemed()
