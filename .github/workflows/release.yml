@@ -4,7 +4,7 @@ name: Release
 # as a GitHub release in the public releases repo, not this one.
 #
 # Runs on macos-15 for a Swift 6 toolchain matching Package.swift's
-# `swift-tools-version: 6.0` / `.macOS(.v14)`. macOS runners bill at 10x the
+# `swift-tools-version: 6.0` / `.macOS(.v15)`. macOS runners bill at 10x the
 # minutes of a Linux runner on a private repo — a tagged release is meant to
 # be rare, not something CI does on every push.
 on:

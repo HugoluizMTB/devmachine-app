@@ -12,7 +12,7 @@ Mac, usually `~/.config/devmachine`.
 
 ## Requirements
 
-- macOS 14+ and the Xcode Command Line Tools (`swift build` is the build).
+- macOS 15+ and the Xcode Command Line Tools (`swift build` is the build).
 - `~/.ssh/config` with one `Host <alias>` for the machine (root) and one
   `Host <user>-<alias>` per context user. The workspace list itself comes from
   the devmachine CLI's `workspaces list`; the ssh config supplies the alias
