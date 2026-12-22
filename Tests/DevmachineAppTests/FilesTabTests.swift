@@ -62,7 +62,7 @@ final class FilesTabTests: XCTestCase {
 
     func testIndentationGrowsWithDepth() {
         XCTAssertEqual(FilesTab.indent(0), 0)
-        XCTAssertEqual(FilesTab.indent(3), 42)
+        XCTAssertEqual(FilesTab.indent(3), 48)
     }
 
     // The tab's onAppear starts the store, which would wipe seeded state — so
@@ -90,7 +90,7 @@ final class FilesTabTests: XCTestCase {
     }
 
     private func render(_ store: FileTreeStore) throws -> NSImage {
-        let view = FilesTab(store: store, target: .remote(alias: "acme-devmachine", session: "dash"))
+        let view = FilesTab(store: store, target: .remote(alias: "acme-devmachine", session: "dash"), git: GitStore())
             .environmentObject(AppModel(store: SessionStore(runner: SilentRunner())))
             .environmentObject(FileViewerStore(highlighter: PlainHighlighter()))
             .environmentObject(FileSearchStore())
